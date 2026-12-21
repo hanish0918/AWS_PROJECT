@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 import click
 
-from shared.aws_clients import CONFIG, session
+from shared.aws_clients import client_config, session
 from shared.config import require_env
 from shared.constants import ACTIVE, DEPRECATED, RETIRED
 from tools.check_compat import checked_contracts, version_key
@@ -94,7 +94,7 @@ def main(dry_run, set_status, event_type, version, sunset_date):
     except ValueError as exc:
         raise click.ClickException(str(exc)) from exc
     aws = session(region)
-    table = aws.resource("dynamodb", config=CONFIG).Table(name)
+    table = aws.resource("dynamodb", config=client_config()).Table(name)
     if set_status:
         transition(
             table,
@@ -104,7 +104,7 @@ def main(dry_run, set_status, event_type, version, sunset_date):
             sunset_date and sunset_date.date().isoformat(),
         )
     else:
-        caller = aws.client("sts", config=CONFIG).get_caller_identity()["Arn"]
+        caller = aws.client("sts", config=client_config()).get_caller_identity()["Arn"]
         for contract in contracts:
             register(table, contract, caller)
 

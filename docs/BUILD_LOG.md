@@ -37,3 +37,11 @@
 - Compared minor versions numerically against the previous active or deprecated version within each major. Checked unsupported constructs even on first versions and new optional fields.
 - Checked the whole manifest before registry access. Dry runs preview local intent without querying AWS. A repeat registration leaves the stored status alone. Deprecation requires a sunset date and retirement requires prior deprecation.
 - Used Moto for registry and caller identity tests. All 66 offline tests and lint passed. Deferred live seeding to PENDING_AWS.md.
+
+## Phase 03a — 2026-12-21
+
+- Counted UTF-8 bytes across the entire queue body. Oversize takes priority over malformed JSON. Unsafe identifiers use the delivery ID and omit the correlation ID. An invalid run is recorded under `orig`.
+- Checked all entry sizes before publishing. Entries from 250 KiB up to the exclusive 256 KiB limit travel alone. Retries preserve input order.
+- Used fresh botocore configuration objects in the client factory and registry tool because botocore changes the supplied retry dictionary in place.
+- Built DynamoDB Table arguments without reads. Failure history uses five list slots by receive count. DynamoDB needs a list before updating an index. If the first recorded failure occurs after delivery one, retry the conditional update with `initialize=True`. Both forms protect processed rows.
+- All 141 offline tests and lint passed. No live calls.

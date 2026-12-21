@@ -1,0 +1,115 @@
+import json
+from dataclasses import dataclass
+
+from shared import constants as c
+
+
+def event_json(value: object) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+
+@dataclass(frozen=True)
+class UnwrappedEvent:
+    raw: dict
+    source: str
+    detail_type: str
+    eb_id: str | None
+    time: str | None
+    meta: dict
+    data: dict
+    event_id: str
+    correlation_id: str
+    run_id: str
+    body_size: int
+
+
+class EnvelopeError(ValueError):
+    def __init__(
+        self,
+        reason,
+        event_id,
+        run_id=c.ORIGINAL,
+        correlation_id=None,
+        code=c.ENVELOPE_INVALID,
+    ):
+        super().__init__(reason)
+        self.code = code
+        self.reasons = [reason]
+        self.event_id = event_id
+        self.run_id = run_id
+        self.correlation_id = correlation_id
+
+
+def valid_id(value) -> bool:
+    return isinstance(value, str) and bool(c.KEY_ID.fullmatch(value))
+
+
+def _invalid_number(value):
+    raise ValueError("Invalid JSON number")
+
+
+def unwrap_event(sqs_message: dict) -> UnwrappedEvent:
+    body = sqs_message.get("Body")
+    fallback = f"sqs-{sqs_message.get('MessageId', 'unknown')}"
+    if not isinstance(body, str):
+        raise EnvelopeError("Missing SQS body", fallback)
+    size = len(body.encode("utf-8"))
+    try:
+        raw = json.loads(body, parse_constant=_invalid_number)
+    except (ValueError, RecursionError):
+        raw = None
+    if not isinstance(raw, dict):
+        raw = {}
+    eb_id = raw.get("id")
+    if valid_id(eb_id):
+        fallback = f"eb-{eb_id}"
+
+    detail = raw.get("detail")
+    meta = detail.get("meta") if isinstance(detail, dict) else None
+    data = detail.get("data") if isinstance(detail, dict) else None
+    fields = meta if isinstance(meta, dict) else {}
+    event_id = fields.get("eventId")
+    correlation_id = fields.get("correlationId")
+    safe_ids = valid_id(event_id) and valid_id(correlation_id)
+    key = event_id if safe_ids else fallback
+    run = fields.get(
+        c.REPLAY_ID, raw.get("replay-name", fields.get(c.RESUBMIT_ID, c.ORIGINAL))
+    )
+    safe_run = isinstance(run, str) and c.RUN_ID.fullmatch(run)
+
+    def error(reason, code=c.ENVELOPE_INVALID):
+        return EnvelopeError(
+            reason,
+            key,
+            run if safe_run else c.ORIGINAL,
+            correlation_id if safe_ids else None,
+            code,
+        )
+
+    if size > c.MAX_EVENT_BYTES:
+        raise error("SQS body exceeds 240 KiB", c.PAYLOAD_TOO_LARGE)
+    if not safe_run:
+        raise error("Invalid run id")
+    if not raw:
+        raise error("Expected a nonempty JSON object")
+    for name in ("source", "detail-type"):
+        if not isinstance(raw.get(name), str) or not raw[name]:
+            raise error(f"Missing or invalid {name}")
+    for name, value in (("detail", detail), ("meta", meta), ("data", data)):
+        if not isinstance(value, dict):
+            raise error(f"Expected object for {name}")
+    if not safe_ids:
+        raise error("Invalid eventId or correlationId")
+    return UnwrappedEvent(
+        raw,
+        raw["source"],
+        raw["detail-type"],
+        eb_id,
+        raw.get("time"),
+        meta,
+        data,
+        event_id,
+        correlation_id,
+        run,
+        size,
+    )
