@@ -1,3 +1,4 @@
+import hashlib
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -54,9 +55,9 @@ class Validator:
         if key in self.cache and self.cache[key][0] > now:
             return self.cache[key][1]
         self.cache = {k: entry for k, entry in self.cache.items() if entry[0] > now}
-        item = self.registry.get_item(Key={"eventType": kind, "version": version}).get(
-            "Item"
-        )
+        item = self.registry.get_item(
+            Key={"eventType": kind, "version": version}, ConsistentRead=True
+        ).get("Item")
         if item:
             result = (
                 item["status"],
@@ -65,6 +66,7 @@ class Validator:
             )
         else:
             found = self.registry.query(
+                ConsistentRead=True,
                 KeyConditionExpression="#type = :type",
                 ExpressionAttributeNames={"#type": "eventType"},
                 ExpressionAttributeValues={":type": kind},
@@ -236,6 +238,7 @@ class Validator:
             c.PUBLISHED,
             domainEntryId=result["EventId"],
             latencyMs=int((monotonic() - start) * 1000),
+            payloadSha256=hashlib.sha256(msg["Body"].encode("utf-8")).hexdigest(),
         )
         self.resolve(event.event_id, event.run_id)
         return c.PUBLISHED, None

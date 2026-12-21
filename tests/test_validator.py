@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -120,6 +121,33 @@ def quarantine(v):
     body = json.loads(args["MessageBody"])
     assert args["MessageAttributes"]["errorCode"]["StringValue"] == body["errorCode"]
     return body
+
+
+def test_underflow_is_quarantined_before_validation(v, raw):
+    body = event_json(raw).replace('"amount":12', '"amount":1e-999')
+    v.process(message(body))
+    assert quarantine(v)["errorCode"] == "ENVELOPE_INVALID"
+    assert set(rows(v)) == {"REJECTED#orig"}
+    v.events.put_events.assert_not_called()
+    v.sqs.delete_message.assert_called_once()
+
+
+@pytest.mark.parametrize("method", ["get_item", "query"])
+def test_registry_reads_are_strongly_consistent(v, method):
+    with patch.object(v.registry, method, wraps=getattr(v.registry, method)) as read:
+        v.lookup("order.created", "9.9")
+    assert read.call_args.kwargs.get("ConsistentRead") is True
+
+
+def test_published_checksum_uses_exact_intake_body(v, raw):
+    body = " " + event_json(raw) + "\n"
+    v.process(message(body))
+    items = rows(v)
+    assert items["INGESTED#orig"]["rawPayload"] == body
+    assert (
+        items["PUBLISHED#orig"]["payloadSha256"]
+        == hashlib.sha256(body.encode("utf-8")).hexdigest()
+    )
 
 
 @pytest.mark.parametrize("version", ["1.0", "1.1"])

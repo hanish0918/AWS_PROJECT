@@ -45,3 +45,8 @@ An event near 1 MB can exceed the queue limit after EventBridge adds its envelop
 33. After enabling analytics, the human refreshes both /etc/eventmesh/env and /home/ec2-user/.aws/config from Terraform outputs.
 34. make patterns-live runs under the human's admin identity. No project role gets TestEventPattern.
 35. No AWS account until final deployment. Build and test offline only. Do not ask to run make patterns-live, terraform apply or live tests; list them in docs/PENDING_AWS.md.
+
+## Validator review
+36. In shared/unwrap_event.py, reject NaN, positive or negative Infinity, numbers that overflow to infinity, and non-zero numbers that round to zero as ENVELOPE_INVALID. Keep Python integers and floats. Do not switch to Decimal.
+37. The validator uses ConsistentRead=True for both schema registry reads (GetItem for the version and Query for the event type).
+38. Each PUBLISHED# row stores payloadSha256, the SHA-256 hex digest of the exact UTF-8 SQS body the validator read for that publication. In Phase 6, before modifying or publishing an event, Mode B replay must compare this digest with the SHA-256 of the same run's INGESTED# rawPayload, including when --source-run is supplied. Skip the event with a warning if either value is missing or the digests differ.
