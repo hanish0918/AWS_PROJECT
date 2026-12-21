@@ -24,3 +24,10 @@
 - Used the ingress retry limits for every target, with 10 retries and a one-hour event age limit. Restricted delivery permissions to the corresponding rule ARNs or the audit topic ARN.
 - Reused the existing Makefile target. Tested the checker offline with simulated replies for all 28 cases and checked all nine pattern files structurally.
 - Terraform validation passed with the six existing DynamoDB warnings. All 27 offline tests and lint passed. No AWS calls. Live matching remains in [Pending AWS checks](PENDING_AWS.md).
+
+## Phase 1c — 2026-12-21
+
+- Derived consumer permissions and environment settings from existing queues. Kept the dev host as the only role that can assume application roles. Demo instances use their own identities. Documented shared-host and ledger limits in PRODUCTION_READINESS.md.
+- Required both SSH settings before opening port 22. Selected a 90-second heartbeat limit for workers. One-off tools have no heartbeat or automatic restart. Queue addresses expand inside the container after Compose loads the server environment.
+- Added offline IAM and Compose checks using Docker Compose with the example environment. Two plan-only tests using Terraform 1.17.3 and a mocked provider checked the default and combined demo configurations. Run them with `terraform -chdir=infra test -filter=tests/compute.tftest.hcl` (plan-time mocks require Terraform 1.9+).
+- All 33 tests and lint passed. Terraform validation reported the existing DynamoDB key warnings. Deferred live access, bootstrap, builds and deployment checks to PENDING_AWS.md.

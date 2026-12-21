@@ -1,0 +1,58 @@
+x-worker: &worker
+  build: .
+  user: "1000"
+  read_only: true
+  tmpfs: [/tmp]
+  mem_limit: 128m
+  restart: unless-stopped
+  stop_grace_period: 40s
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+  healthcheck:
+    test: ["CMD", "python", "-c", "import os,time,sys; sys.exit(time.time()-os.stat('/tmp/healthy').st_mtime > 90)"]
+  volumes:
+    - /home/ec2-user/.aws:/home/worker/.aws:ro
+  env_file: /etc/eventmesh/env
+
+services:
+  validator:
+    <<: *worker
+    environment:
+      AWS_PROFILE: validator
+    command: python -m services.validator.worker
+  fraud-worker:
+    <<: *worker
+    environment:
+      AWS_PROFILE: fraud
+      CONSUMER_NAME: fraud
+    command: ["sh", "-ec", 'export CONSUMER_QUEUE_URL="$${FRAUD_QUEUE_URL:?}"; exec python -m services.consumers.fraud_worker']
+  billing-worker:
+    <<: *worker
+    environment:
+      AWS_PROFILE: billing
+      CONSUMER_NAME: billing
+    command: ["sh", "-ec", 'export CONSUMER_QUEUE_URL="$${BILLING_QUEUE_URL:?}"; exec python -m services.consumers.billing_worker']
+  audit-worker:
+    <<: *worker
+    environment:
+      AWS_PROFILE: audit
+      CONSUMER_NAME: audit
+    command: ["sh", "-ec", 'export CONSUMER_QUEUE_URL="$${AUDIT_QUEUE_URL:?}"; exec python -m services.consumers.audit_worker']
+  analytics-worker:
+    <<: *worker
+    profiles: [demo]
+    environment:
+      AWS_PROFILE: analytics
+      CONSUMER_NAME: analytics
+    command: ["sh", "-ec", 'export CONSUMER_QUEUE_URL="$${ANALYTICS_QUEUE_URL:?}"; exec python -m services.consumers.analytics_worker']
+  tools:
+    <<: *worker
+    profiles: [tools]
+    environment:
+      AWS_PROFILE: producer
+    restart: "no"
+    healthcheck:
+      disable: true

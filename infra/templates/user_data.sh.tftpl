@@ -1,0 +1,27 @@
+#!/bin/bash
+set -euo pipefail
+dnf install -y docker git
+plugins=/usr/local/lib/docker/cli-plugins
+install -d "$plugins"
+curl -fsSL --retry 3 https://github.com/docker/compose/releases/download/v2.40.3/docker-compose-linux-x86_64 -o "$plugins/docker-compose"
+curl -fsSL --retry 3 https://github.com/docker/buildx/releases/download/v0.29.1/buildx-v0.29.1.linux-amd64 -o "$plugins/docker-buildx"
+chmod 0755 "$plugins/docker-compose" "$plugins/docker-buildx"
+systemctl enable --now docker
+usermod -aG docker ec2-user
+
+install -m 0600 /dev/null /swapfile
+dd if=/dev/zero of=/swapfile bs=1M count=2048
+mkswap /swapfile
+swapon /swapfile
+echo '/swapfile none swap sw 0 0' >> /etc/fstab
+
+install -d -m 0700 /home/ec2-user/.aws
+cat > /home/ec2-user/.aws/config <<'CONFIG'
+${config}
+CONFIG
+chown -R ec2-user:ec2-user /home/ec2-user/.aws
+install -d /etc/eventmesh
+cat > /etc/eventmesh/env <<'ENV'
+${env}
+ENV
+chmod 0644 /etc/eventmesh/env
