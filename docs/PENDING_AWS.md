@@ -4,7 +4,7 @@ All items are deferred until final deployment under fix 35. Follow the [deployme
 
 ## Local checkout
 
-- [ ] From the repository root, `make patterns-live` checks all 28 routing cases against EventBridge using your admin identity.
+- [ ] Phase 1b deferred this check because there is no AWS account yet. From the repository root, run `make patterns-live` using your admin identity. Expect 28 PASS rows and exit code 0. The supplied cases exclude analytics.
 - [ ] In `infra/` after `terraform init`, `terraform plan -var alert_email=YOU@example.com -out tf.plan` saves the proposed resource changes for review.
 - [ ] After reviewing the plan, `terraform apply tf.plan` in the same directory deploys the saved changes. Check that it succeeds and confirm the SNS email subscription.
 

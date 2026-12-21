@@ -17,3 +17,10 @@
 - With approval, initialized Terraform with the backend disabled and locked the AWS provider at 6.75.0. Git ignores the local .terraform directory.
 - Terraform validation passed with six DynamoDB key deprecation warnings. Kept the existing index syntax for compatibility with the declared provider range. All 13 tests and lint checks passed. No AWS changes.
 - Fix 35 defers AWS checks and cleanup to final deployment. Tracked the operator commands in [Pending AWS checks](PENDING_AWS.md).
+
+## Phase 1b — 2026-12-21
+
+- Derived original and replay rules from the work queues so analytics follows the existing switch. Intake matches the current account. Domain rules read the supplied files unchanged.
+- Used the ingress retry limits for every target, with 10 retries and a one-hour event age limit. Restricted delivery permissions to the corresponding rule ARNs or the audit topic ARN.
+- Reused the existing Makefile target. Tested the checker offline with simulated replies for all 28 cases and checked all nine pattern files structurally.
+- Terraform validation passed with the six existing DynamoDB warnings. All 27 offline tests and lint passed. No AWS calls. Live matching remains in [Pending AWS checks](PENDING_AWS.md).
