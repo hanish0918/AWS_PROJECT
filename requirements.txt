@@ -1,0 +1,8 @@
+-c constraints.txt
+
+boto3
+click
+jsonschema
+moto[dynamodb,sqs,sns,events]
+pytest
+ruff
