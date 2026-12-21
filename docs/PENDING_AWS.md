@@ -30,3 +30,7 @@ All items are deferred until final deployment under fix 35. Follow the [deployme
 ## Phase 03b — final deployment only
 
 - [ ] During proof 5, check the six rejection codes against six quarantine messages and six ledger rows. Match each stored quarantine message ID to its delivery. Verify the corrected event publishes and clears outstanding failures across runs.
+
+## Phase 03c — final deployment only
+
+- [ ] For the oversize case in proof 5, run `docker compose run --rm -e AWS_PROFILE=producer tools python -m services.producer bad --scenario oversize`. Match the printed event ID to a `PAYLOAD_TOO_LARGE` rejection and quarantine message. Use the six individual scenarios for proof 5. The `all` option also sends `wrong-source`.

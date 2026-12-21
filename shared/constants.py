@@ -36,6 +36,7 @@ RESUBMIT_ORIGIN = "resubmit_quarantine"
 KEY_ID = re.compile(r"[A-Za-z0-9._-]{1,128}")
 RUN_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
 MAX_EVENT_BYTES = 240 * 1024
+MAX_ENVELOPE_FIELD_CHARS = 256
 IDEMPOTENCY_TTL_DAYS = 15
 SOURCES = {
     "order.created": "acme.orders",

@@ -61,3 +61,29 @@
 - Requested strongly consistent reads for both registry operations. Existing cache lifetimes are unchanged.
 - Stored the SHA-256 checksum of the exact incoming UTF-8 body on the publication row. A later intake write can replace the stored body. Fix 38 requires Phase 6 ledger replay to warn and skip if it cannot verify that copy.
 - All 194 offline tests and lint passed with `make test lint`.
+
+### Unsafe number review on phase/03c — 2026-12-21
+
+- Reproduced the lost IDs in 12 cases before changing the parser. It now flags unsafe numbers and finishes reading the envelope before rejecting it. Existing ID validation, fallbacks and size limits still apply.
+- Verified that an unsafe amount before the metadata produced `REJECTED#first` under the real event ID. Publishing the corrected run cleared both failure fields and set `resolvedByRun` to `fixed`.
+- All 198 offline tests and lint passed with `make test lint`.
+
+### Envelope field review on phase/03c — 2026-12-21
+
+- Six of eight new cases failed before the fix. Both normal parsing and early rejection now use the same `detail-type` value for the ledger, quarantine attribute and alert. Empty, non-string or over-256-character values become `unknown`.
+- Applied the same rule to the source and EventBridge ID copied into intake rows. The metadata schema already limits producer, production time and version to shorter strings. Kept the original body, validated IDs and size checks unchanged.
+- Verified oversized types with and without unsafe numbers, including bodies above the size cap. All 206 offline tests and lint passed with `make test lint`.
+
+### Fix 39 on phase/03c — 2026-12-21
+
+- Reproduced the 200 KiB cutoff before changing the worker. A rejected 205 KiB message lost its final `detail-type`. Quarantine now keeps the whole body through 240 KiB and uses the same byte limit as intake for larger messages.
+- Tested a body containing 68,000 quotes and 34,000 Chinese characters at the limit and one byte above it. The larger serialized quarantine message measured 382,166 bytes including attributes, below 1 MiB.
+- All 209 offline tests and lint passed with `make test lint`.
+
+### Phase 03c — Producer simulator and fix 29 — 2026-12-21
+
+- Added `python -m services.producer` with `send` and `bad`. Both use the shared publisher and only request the ingress bus. Each event gets fresh event and correlation IDs. Publication errors exit non-zero.
+- Defaulted to version 1.0 and the example amount of 1,250 INR. Orders support 1.1 and 2.0 too. The optional failure flag goes in the event data.
+- Kept the six proof 5 cases individually selectable. `all` includes a seventh case, `wrong-source`, which shares the bad envelope rejection code.
+- Added 240 KiB of ASCII padding to an otherwise valid order. The offline publisher accepted a 246,173-byte entry. The validator rejected the 246,333-byte wrapped test message with `PAYLOAD_TOO_LARGE`. Tests enforce a strict upper bound of 256,000 bytes on both sizes.
+- All 229 offline tests and lint passed with `make test lint`.

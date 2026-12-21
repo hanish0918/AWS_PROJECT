@@ -14,7 +14,7 @@ class UnwrappedEvent:
     raw: dict
     source: str
     detail_type: str
-    eb_id: str | None
+    eb_id: str
     time: str | None
     meta: dict
     data: dict
@@ -47,14 +47,10 @@ def valid_id(value) -> bool:
     return isinstance(value, str) and bool(c.KEY_ID.fullmatch(value))
 
 
-def _parse_float(token: str) -> float:
-    number = float(token)
-    if not math.isfinite(number):
-        raise ValueError("Non-finite JSON number")
-    # Only digits before the exponent determine whether the input was zero.
-    if number == 0 and token.lower().partition("e")[0].strip("-0."):
-        raise ValueError("Non-zero JSON number rounded to zero")
-    return number
+def _envelope_text(value: object) -> str:
+    if isinstance(value, str) and 0 < len(value) <= c.MAX_ENVELOPE_FIELD_CHARS:
+        return value
+    return "unknown"
 
 
 def unwrap_event(sqs_message: dict) -> UnwrappedEvent:
@@ -63,8 +59,22 @@ def unwrap_event(sqs_message: dict) -> UnwrappedEvent:
     if not isinstance(body, str):
         raise EnvelopeError("Missing SQS body", fallback)
     size = len(body.encode("utf-8"))
+
+    # Defer rejection so IDs later in the envelope are available for the ledger.
+    number_error = None
+
+    def parse_float(token: str) -> float:
+        nonlocal number_error
+        number = float(token)
+        if not math.isfinite(number):
+            number_error = "Non-finite JSON number"
+        # Only digits before the exponent determine whether the input was zero.
+        elif number == 0 and token.lower().partition("e")[0].strip("-0."):
+            number_error = "Non-zero JSON number rounded to zero"
+        return number
+
     try:
-        raw = json.loads(body, parse_constant=_parse_float, parse_float=_parse_float)
+        raw = json.loads(body, parse_constant=parse_float, parse_float=parse_float)
     except (ValueError, RecursionError):
         raw = None
     if not isinstance(raw, dict):
@@ -73,6 +83,7 @@ def unwrap_event(sqs_message: dict) -> UnwrappedEvent:
     if valid_id(eb_id) and valid_id(f"eb-{eb_id}"):
         fallback = f"eb-{eb_id}"
 
+    detail_type = _envelope_text(raw.get("detail-type"))
     detail = raw.get("detail")
     meta = detail.get("meta") if isinstance(detail, dict) else None
     data = detail.get("data") if isinstance(detail, dict) else None
@@ -93,9 +104,7 @@ def unwrap_event(sqs_message: dict) -> UnwrappedEvent:
             run if safe_run else c.ORIGINAL,
             correlation_id if safe_ids else None,
             code,
-            raw["detail-type"]
-            if isinstance(raw.get("detail-type"), str) and raw["detail-type"]
-            else "unknown",
+            detail_type,
         )
 
     if size > c.MAX_EVENT_BYTES:
@@ -112,11 +121,13 @@ def unwrap_event(sqs_message: dict) -> UnwrappedEvent:
             raise error(f"Expected object for {name}")
     if not safe_ids:
         raise error("Invalid eventId or correlationId")
+    if number_error:
+        raise error(number_error)
     return UnwrappedEvent(
         raw,
-        raw["source"],
-        raw["detail-type"],
-        eb_id,
+        _envelope_text(raw["source"]),
+        detail_type,
+        _envelope_text(eb_id),
         raw.get("time"),
         meta,
         data,

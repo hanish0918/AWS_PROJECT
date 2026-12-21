@@ -6,11 +6,14 @@ from unittest.mock import Mock, patch
 import boto3
 import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
+from click.testing import CliRunner
 from moto import mock_aws
 
+from services.producer.__main__ import cli
 from services.validator import worker
 from shared import eb_client
 from shared.config import Config
+from shared.constants import MAX_EVENT_BYTES
 from shared.unwrap_event import event_json
 
 ID = "12345678-1234-1234-1234-123456789abc"
@@ -220,9 +223,7 @@ def test_oversize(v, raw, malformed):
     v.process(message(body))
     q = quarantine(v)
     assert q["errorCode"] == "PAYLOAD_TOO_LARGE" and q["originalBodyTruncated"]
-    assert len(q["originalBody"].encode()) <= 200 * 1024 and body.startswith(
-        q["originalBody"]
-    )
+    assert q["originalBody"] == body.encode()[:MAX_EVENT_BYTES].decode(errors="ignore")
     row = rows(v)["REJECTED#orig"]
     assert row["rawPayloadOmitted"] and "rawPayload" not in row
     v.sqs.delete_message.assert_called_once()
@@ -274,6 +275,130 @@ def test_resubmit_resolves_all_rejections(v, raw):
         row = items["REJECTED#" + run]
         assert row["resolvedByRun"] == "fixed"
         assert "failureStatus" not in row and "failureTimestamp" not in row
+
+
+def test_corrected_resubmit_resolves_unsafe_number(v, raw):
+    # Put the unsafe amount before the IDs so parsing must continue past it.
+    meta = raw["detail"]["meta"]
+    raw["detail"] = {"data": raw["detail"]["data"], "meta": meta}
+    meta["resubmitId"] = "first"
+    body = event_json(raw).replace('"amount":12', '"amount":1e-999')
+    v.process(message(body, ORIGIN))
+    rejected = quarantine(v)
+    assert rejected["errorCode"] == "ENVELOPE_INVALID"
+    assert rejected["ledgerEventId"] == ID and rejected["runId"] == "first"
+    row = rows(v)["REJECTED#first"]
+    assert row["eventId"] == ID and row["correlationId"] == "trace"
+    assert row["failureStatus"] == "REJECTED"
+
+    meta["resubmitId"] = "fixed"
+    v.process(message(raw, ORIGIN))
+    items = rows(v)
+    assert items["PUBLISHED#fixed"]["eventId"] == ID
+    row = items["REJECTED#first"]
+    assert row["resolvedByRun"] == "fixed"
+    assert "failureStatus" not in row and "failureTimestamp" not in row
+
+
+@pytest.mark.parametrize(
+    "length,unsafe,code",
+    [
+        (257, False, "UNKNOWN_TYPE"),
+        (257, True, "ENVELOPE_INVALID"),
+        (241 * 1024, False, "PAYLOAD_TOO_LARGE"),
+        (241 * 1024, True, "PAYLOAD_TOO_LARGE"),
+        (None, False, "ENVELOPE_INVALID"),
+    ],
+)
+def test_rejection_uses_unknown_detail_type(v, raw, length, unsafe, code):
+    raw["detail-type"] = "x" * length if length else ["invalid"]
+    raw["detail"]["meta"]["resubmitId"] = "retry"
+    body = event_json(raw)
+    if unsafe:
+        body = body.replace('"amount":12', '"amount":1e309')
+    v.process(message(body, ORIGIN))
+
+    items = rows(v)
+    row = items["REJECTED#retry"]
+    assert row["eventId"] == ID and row["correlationId"] == "trace"
+    assert row["detailType"] == "unknown" and row["errorCode"] == code
+    if code == "UNKNOWN_TYPE":
+        ingested = items["INGESTED#retry"]
+        assert ingested["detailType"] == ingested["eventType"] == "unknown"
+        assert ingested["rawPayload"] == body
+    attributes = v.sqs.send_message.call_args.kwargs["MessageAttributes"]
+    assert attributes["detailType"]["StringValue"] == "unknown"
+    q = quarantine(v)
+    assert q["ledgerEventId"] == ID and q["runId"] == "retry"
+    assert q["originalBody"] == body.encode()[:MAX_EVENT_BYTES].decode()
+    assert (
+        v.sns.publish.call_args.kwargs["Subject"]
+        == f"[event-mesh] Quarantined {code} unknown"
+    )
+    v.sqs.delete_message.assert_called_once()
+
+
+def test_quarantine_keeps_205_kib_body_with_detail_type_last(v, raw):
+    del raw["detail-type"]
+    raw["detail-type"] = "x" * 257
+    data = raw["detail"]["data"]
+    data["pad"] = ""
+    data["pad"] = "a" * (205 * 1024 - len(event_json(raw).encode()))
+    body = event_json(raw)
+    assert len(body.encode()) == 205 * 1024
+    v.process(message(body))
+
+    q = quarantine(v)
+    assert q["errorCode"] == "UNKNOWN_TYPE"
+    assert q["originalBodyTruncated"] is False
+    assert q["originalBody"] == body
+
+
+@pytest.mark.parametrize("over_limit", [False, True])
+def test_quarantine_size_with_quotes_and_unicode(v, raw, over_limit):
+    data = raw["detail"]["data"]
+    data["amount"] = -1
+    data["pad"] = '"李"' * 34000
+    data["pad"] += "a" * (MAX_EVENT_BYTES - len(event_json(raw).encode()))
+    body = event_json(raw)
+    assert len(body.encode()) == 240 * 1024
+    v.process(message(body + " " if over_limit else body))
+
+    q = quarantine(v)
+    assert q["originalBodyTruncated"] is over_limit
+    assert q["originalBody"] == body
+    sent = v.sqs.send_message.call_args.kwargs
+    size = len(sent["MessageBody"].encode())
+    for name, attr in sent["MessageAttributes"].items():
+        size += (
+            len(name.encode())
+            + len(attr["DataType"].encode())
+            + len(attr["StringValue"].encode())
+        )
+    assert size < 1024 * 1024
+
+
+@pytest.mark.parametrize("bridge_id", ["x" * 257, {"nested": "value"}])
+def test_ingested_envelope_fields_are_bounded(v, raw, bridge_id):
+    raw["source"] = "s" * 257
+    raw["id"] = bridge_id
+    v.process(message(raw))
+    ingested = rows(v)["INGESTED#orig"]
+    assert ingested["ebId"] == ingested["source"] == "unknown"
+    assert ingested["rawPayload"] == event_json(raw)
+    assert quarantine(v)["errorCode"] == "ENVELOPE_INVALID"
+
+
+def test_envelope_limit_counts_characters(v, raw):
+    value = "李" * 256
+    raw["detail-type"] = raw["source"] = raw["id"] = value
+    v.process(message(raw))
+    items = rows(v)
+    ingested = items["INGESTED#orig"]
+    assert ingested["ebId"] == ingested["source"] == ingested["eventType"] == value
+    assert items["REJECTED#orig"]["detailType"] == value
+    attributes = v.sqs.send_message.call_args.kwargs["MessageAttributes"]
+    assert attributes["detailType"]["StringValue"] == value
 
 
 def test_replace_ingested_and_retry_resolution(v, raw):
@@ -481,3 +606,47 @@ def test_duplicate_does_not_resolve_later_rejection(v, raw):
     )
     v.process(message(raw))
     assert rows(v)["REJECTED#later"]["failureStatus"] == "REJECTED"
+
+
+@pytest.mark.parametrize(
+    "scenario,code",
+    [
+        ("bad-envelope", "ENVELOPE_INVALID"),
+        ("unknown-type", "UNKNOWN_TYPE"),
+        ("unknown-version", "UNKNOWN_VERSION"),
+        ("retired-version", "VERSION_RETIRED"),
+        ("schema-violation", "SCHEMA_VIOLATION"),
+        ("oversize", "PAYLOAD_TOO_LARGE"),
+        ("wrong-source", "ENVELOPE_INVALID"),
+    ],
+)
+def test_producer_reaches_quarantine(v, monkeypatch, scenario, code):
+
+    monkeypatch.setenv("INGRESS_BUS_NAME", "ingress")
+    with patch("services.producer.__main__.aws_clients.client") as client:
+        put = client.return_value.put_events
+        put.return_value = {"FailedEntryCount": 0, "Entries": [{"EventId": "bridge"}]}
+        result = CliRunner().invoke(cli, ["bad", "--scenario", scenario])
+        assert result.exit_code == 0, result.output
+        (entry,) = put.call_args.kwargs["Entries"]
+    assert entry["EventBusName"] == "ingress"
+    body = event_json(
+        {
+            "version": "0",
+            "id": "bridge",
+            "account": "123456789012",
+            "time": "2026-12-21T00:00:00Z",
+            "region": "ap-south-1",
+            "resources": [],
+            "source": entry["Source"],
+            "detail-type": entry["DetailType"],
+            "detail": json.loads(entry["Detail"]),
+        }
+    )
+    if scenario == "oversize":
+        assert 240 * 1024 < eb_client.entry_size(entry) < 256_000
+        assert 240 * 1024 < len(body.encode("utf-8")) < 256_000
+    v.process(message(body))
+    assert quarantine(v)["errorCode"] == code
+    assert "REJECTED#orig" in rows(v)
+    v.events.put_events.assert_not_called()
