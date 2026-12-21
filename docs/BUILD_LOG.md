@@ -67,3 +67,9 @@
 - Reproduced the lost IDs in 12 cases before changing the parser. It now flags unsafe numbers and finishes reading the envelope before rejecting it. Existing ID validation, fallbacks and size limits still apply.
 - Verified that an unsafe amount before the metadata produced `REJECTED#first` under the real event ID. Publishing the corrected run cleared both failure fields and set `resolvedByRun` to `fixed`.
 - All 198 offline tests and lint passed with `make test lint`.
+
+### Envelope field review on phase/03c — 2026-12-21
+
+- Six of eight new cases failed before the fix. Both normal parsing and early rejection now use the same `detail-type` value for the ledger, quarantine attribute and alert. Empty, non-string or over-256-character values become `unknown`.
+- Applied the same rule to the source and EventBridge ID copied into intake rows. The metadata schema already limits producer, production time and version to shorter strings. Kept the original body, validated IDs and size checks unchanged.
+- Verified oversized types with and without unsafe numbers, including bodies above the size cap. All 206 offline tests and lint passed with `make test lint`.

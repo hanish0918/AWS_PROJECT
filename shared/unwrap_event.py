@@ -14,7 +14,7 @@ class UnwrappedEvent:
     raw: dict
     source: str
     detail_type: str
-    eb_id: str | None
+    eb_id: str
     time: str | None
     meta: dict
     data: dict
@@ -47,6 +47,12 @@ def valid_id(value) -> bool:
     return isinstance(value, str) and bool(c.KEY_ID.fullmatch(value))
 
 
+def _envelope_text(value: object) -> str:
+    if isinstance(value, str) and 0 < len(value) <= c.MAX_ENVELOPE_FIELD_CHARS:
+        return value
+    return "unknown"
+
+
 def unwrap_event(sqs_message: dict) -> UnwrappedEvent:
     body = sqs_message.get("Body")
     fallback = f"sqs-{sqs_message.get('MessageId', 'unknown')}"
@@ -77,6 +83,7 @@ def unwrap_event(sqs_message: dict) -> UnwrappedEvent:
     if valid_id(eb_id) and valid_id(f"eb-{eb_id}"):
         fallback = f"eb-{eb_id}"
 
+    detail_type = _envelope_text(raw.get("detail-type"))
     detail = raw.get("detail")
     meta = detail.get("meta") if isinstance(detail, dict) else None
     data = detail.get("data") if isinstance(detail, dict) else None
@@ -97,9 +104,7 @@ def unwrap_event(sqs_message: dict) -> UnwrappedEvent:
             run if safe_run else c.ORIGINAL,
             correlation_id if safe_ids else None,
             code,
-            raw["detail-type"]
-            if isinstance(raw.get("detail-type"), str) and raw["detail-type"]
-            else "unknown",
+            detail_type,
         )
 
     if size > c.MAX_EVENT_BYTES:
@@ -120,9 +125,9 @@ def unwrap_event(sqs_message: dict) -> UnwrappedEvent:
         raise error(number_error)
     return UnwrappedEvent(
         raw,
-        raw["source"],
-        raw["detail-type"],
-        eb_id,
+        _envelope_text(raw["source"]),
+        detail_type,
+        _envelope_text(eb_id),
         raw.get("time"),
         meta,
         data,

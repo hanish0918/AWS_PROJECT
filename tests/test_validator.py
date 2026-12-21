@@ -299,6 +299,67 @@ def test_corrected_resubmit_resolves_unsafe_number(v, raw):
     assert "failureStatus" not in row and "failureTimestamp" not in row
 
 
+@pytest.mark.parametrize(
+    "length,unsafe,code",
+    [
+        (257, False, "UNKNOWN_TYPE"),
+        (257, True, "ENVELOPE_INVALID"),
+        (241 * 1024, False, "PAYLOAD_TOO_LARGE"),
+        (241 * 1024, True, "PAYLOAD_TOO_LARGE"),
+        (None, False, "ENVELOPE_INVALID"),
+    ],
+)
+def test_rejection_uses_unknown_detail_type(v, raw, length, unsafe, code):
+    raw["detail-type"] = "x" * length if length else ["invalid"]
+    raw["detail"]["meta"]["resubmitId"] = "retry"
+    body = event_json(raw)
+    if unsafe:
+        body = body.replace('"amount":12', '"amount":1e309')
+    v.process(message(body, ORIGIN))
+
+    items = rows(v)
+    row = items["REJECTED#retry"]
+    assert row["eventId"] == ID and row["correlationId"] == "trace"
+    assert row["detailType"] == "unknown" and row["errorCode"] == code
+    if code == "UNKNOWN_TYPE":
+        ingested = items["INGESTED#retry"]
+        assert ingested["detailType"] == ingested["eventType"] == "unknown"
+        assert ingested["rawPayload"] == body
+    attributes = v.sqs.send_message.call_args.kwargs["MessageAttributes"]
+    assert attributes["detailType"]["StringValue"] == "unknown"
+    q = quarantine(v)
+    assert q["ledgerEventId"] == ID and q["runId"] == "retry"
+    assert q["originalBody"] == body[: 200 * 1024]
+    assert (
+        v.sns.publish.call_args.kwargs["Subject"]
+        == f"[event-mesh] Quarantined {code} unknown"
+    )
+    v.sqs.delete_message.assert_called_once()
+
+
+@pytest.mark.parametrize("bridge_id", ["x" * 257, {"nested": "value"}])
+def test_ingested_envelope_fields_are_bounded(v, raw, bridge_id):
+    raw["source"] = "s" * 257
+    raw["id"] = bridge_id
+    v.process(message(raw))
+    ingested = rows(v)["INGESTED#orig"]
+    assert ingested["ebId"] == ingested["source"] == "unknown"
+    assert ingested["rawPayload"] == event_json(raw)
+    assert quarantine(v)["errorCode"] == "ENVELOPE_INVALID"
+
+
+def test_envelope_limit_counts_characters(v, raw):
+    value = "李" * 256
+    raw["detail-type"] = raw["source"] = raw["id"] = value
+    v.process(message(raw))
+    items = rows(v)
+    ingested = items["INGESTED#orig"]
+    assert ingested["ebId"] == ingested["source"] == ingested["eventType"] == value
+    assert items["REJECTED#orig"]["detailType"] == value
+    attributes = v.sqs.send_message.call_args.kwargs["MessageAttributes"]
+    assert attributes["detailType"]["StringValue"] == value
+
+
 def test_replace_ingested_and_retry_resolution(v, raw):
     raw["detail"]["data"]["amount"] = -1
     v.process(message(raw))
