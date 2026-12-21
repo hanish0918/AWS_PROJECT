@@ -7,3 +7,11 @@
 - Keep analytics settings commented until enabled. Check both analytics patterns explicitly because the 28 supplied cases cover only the other seven files.
 - Keep normal tests offline. The human-run patterns-live target points to the runner due in phase 1b. Verified the command with a dry run only.
 - Setup, pip check and make test lint passed. No AWS calls or protected file changes.
+
+## Phase 1a — 2026-12-21
+
+- Defined classic ingress and domain buses and reused the supplied seven-day archive pattern. Rules and service access policies belong to phase 1b.
+- Shared receive limits drive work queues and their DLQs. The analytics switch adds both queues and their alarm together. All queues accept 1 MiB and use SQS-managed encryption.
+- Used one-minute maximums for seven alarms by default, eight with analytics. Queue outputs group URLs and ARNs by name.
+- Omitted automatically projected table keys from ledger index field lists. DynamoDB uses expiresAt for expiry. The later consumer code sets the 15-day idempotency lifetime.
+- Offline verification passed with 13 tests and all lint checks. Terraform validation stopped at the missing AWS provider. The phase limits Terraform commands to fmt and validate, so initialization awaits approval. No AWS changes.
