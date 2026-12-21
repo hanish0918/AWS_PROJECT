@@ -16,3 +16,4 @@
 - Omitted automatically projected table keys from ledger index field lists. DynamoDB uses expiresAt for expiry. The later consumer code sets the 15-day idempotency lifetime.
 - With approval, initialized Terraform with the backend disabled and locked the AWS provider at 6.75.0. Git ignores the local .terraform directory.
 - Terraform validation passed with six DynamoDB key deprecation warnings. Kept the existing index syntax for compatibility with the declared provider range. All 13 tests and lint checks passed. No AWS changes.
+- Fix 35 defers AWS checks and cleanup to final deployment. Tracked the operator commands in [Pending AWS checks](PENDING_AWS.md).
