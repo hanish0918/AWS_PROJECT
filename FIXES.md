@@ -44,3 +44,4 @@ An event near 1 MB can exceed the queue limit after EventBridge adds its envelop
 32. Recovery role also gets GetQueueAttributes on intake and consumer queues; tools read QueueArn from it.
 33. After enabling analytics, the human refreshes both /etc/eventmesh/env and /home/ec2-user/.aws/config from Terraform outputs.
 34. make patterns-live runs under the human's admin identity. No project role gets TestEventPattern.
+35. No AWS account until final deployment. Build and test offline only. Do not ask to run make patterns-live, terraform apply or live tests; list them in docs/PENDING_AWS.md.
