@@ -14,4 +14,5 @@
 - Shared receive limits drive work queues and their DLQs. The analytics switch adds both queues and their alarm together. All queues accept 1 MiB and use SQS-managed encryption.
 - Used one-minute maximums for seven alarms by default, eight with analytics. Queue outputs group URLs and ARNs by name.
 - Omitted automatically projected table keys from ledger index field lists. DynamoDB uses expiresAt for expiry. The later consumer code sets the 15-day idempotency lifetime.
-- Offline verification passed with 13 tests and all lint checks. Terraform validation stopped at the missing AWS provider. The phase limits Terraform commands to fmt and validate, so initialization awaits approval. No AWS changes.
+- With approval, initialized Terraform with the backend disabled and locked the AWS provider at 6.75.0. Git ignores the local .terraform directory.
+- Terraform validation passed with six DynamoDB key deprecation warnings. Kept the existing index syntax for compatibility with the declared provider range. All 13 tests and lint checks passed. No AWS changes.
