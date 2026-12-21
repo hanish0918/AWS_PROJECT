@@ -1,0 +1,1 @@
+Teach me this phase. Walk one event through the new code, line by line, in plain English. Then give me one thing to break on purpose, ask me to predict the result, and only then run it. Do not change committed code.

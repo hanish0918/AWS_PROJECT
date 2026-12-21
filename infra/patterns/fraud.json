@@ -1,0 +1,45 @@
+{
+  "source": [
+    "acme.orders"
+  ],
+  "detail-type": [
+    "order.created"
+  ],
+  "detail": {
+    "meta": {
+      "replayTarget": [
+        {
+          "exists": false
+        }
+      ]
+    },
+    "$or": [
+      {
+        "data": {
+          "amount": [
+            {
+              "numeric": [
+                ">=",
+                1000
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "data": {
+          "money": {
+            "amount": [
+              {
+                "numeric": [
+                  ">=",
+                  1000
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

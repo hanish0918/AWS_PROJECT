@@ -1,0 +1,355 @@
+[
+  {
+    "name": "fraud-1",
+    "pattern": "fraud.json",
+    "source": "acme.orders",
+    "detail-type": "order.created",
+    "meta": {},
+    "data": {
+      "amount": 1500
+    },
+    "expect": true
+  },
+  {
+    "name": "fraud-2",
+    "pattern": "fraud.json",
+    "source": "acme.orders",
+    "detail-type": "order.created",
+    "meta": {},
+    "data": {
+      "amount": 1000
+    },
+    "expect": true
+  },
+  {
+    "name": "fraud-3",
+    "pattern": "fraud.json",
+    "source": "acme.orders",
+    "detail-type": "order.created",
+    "meta": {},
+    "data": {
+      "amount": 999.99
+    },
+    "expect": false
+  },
+  {
+    "name": "fraud-4",
+    "pattern": "fraud.json",
+    "source": "acme.orders",
+    "detail-type": "order.created",
+    "meta": {
+      "schemaVersion": "2.0"
+    },
+    "data": {
+      "money": {
+        "amount": 2000
+      }
+    },
+    "expect": true
+  },
+  {
+    "name": "fraud-5",
+    "pattern": "fraud.json",
+    "source": "acme.orders",
+    "detail-type": "order.created",
+    "meta": {
+      "schemaVersion": "2.0"
+    },
+    "data": {
+      "money": {
+        "amount": 10
+      }
+    },
+    "expect": false
+  },
+  {
+    "name": "fraud-6",
+    "pattern": "fraud.json",
+    "source": "acme.payments",
+    "detail-type": "payment.captured",
+    "meta": {},
+    "data": {
+      "amount": 1500
+    },
+    "expect": false
+  },
+  {
+    "name": "fraud-7",
+    "pattern": "fraud.json",
+    "source": "acme.orders",
+    "detail-type": "order.created",
+    "meta": {
+      "replayTarget": "fraud",
+      "replayId": "rpl-test"
+    },
+    "data": {
+      "amount": 1500
+    },
+    "expect": false
+  },
+  {
+    "name": "fraud_replay-8",
+    "pattern": "fraud_replay.json",
+    "source": "acme.orders",
+    "detail-type": "order.created",
+    "meta": {
+      "replayTarget": "fraud",
+      "replayId": "rpl-test"
+    },
+    "data": {
+      "amount": 1500
+    },
+    "expect": true
+  },
+  {
+    "name": "fraud_replay-9",
+    "pattern": "fraud_replay.json",
+    "source": "acme.orders",
+    "detail-type": "order.created",
+    "meta": {
+      "replayTarget": "billing",
+      "replayId": "rpl-test"
+    },
+    "data": {
+      "amount": 1500
+    },
+    "expect": false
+  },
+  {
+    "name": "fraud_replay-10",
+    "pattern": "fraud_replay.json",
+    "source": "acme.orders",
+    "detail-type": "order.created",
+    "meta": {},
+    "data": {
+      "amount": 1500
+    },
+    "expect": false
+  },
+  {
+    "name": "billing-11",
+    "pattern": "billing.json",
+    "source": "acme.orders",
+    "detail-type": "order.created",
+    "meta": {},
+    "data": {
+      "amount": 1500
+    },
+    "expect": true
+  },
+  {
+    "name": "billing-12",
+    "pattern": "billing.json",
+    "source": "acme.orders",
+    "detail-type": "order.created",
+    "meta": {
+      "schemaVersion": "1.1"
+    },
+    "data": {
+      "amount": 1500
+    },
+    "expect": true
+  },
+  {
+    "name": "billing-13",
+    "pattern": "billing.json",
+    "source": "acme.orders",
+    "detail-type": "order.created",
+    "meta": {
+      "schemaVersion": "2.0"
+    },
+    "data": {
+      "amount": 1500
+    },
+    "expect": false
+  },
+  {
+    "name": "billing-14",
+    "pattern": "billing.json",
+    "source": "acme.payments",
+    "detail-type": "payment.captured",
+    "meta": {},
+    "data": {
+      "amount": 1500
+    },
+    "expect": true
+  },
+  {
+    "name": "billing-15",
+    "pattern": "billing.json",
+    "source": "acme.inventory",
+    "detail-type": "inventory.reserved",
+    "meta": {},
+    "data": {
+      "amount": 1500
+    },
+    "expect": false
+  },
+  {
+    "name": "billing-16",
+    "pattern": "billing.json",
+    "source": "acme.payments",
+    "detail-type": "payment.captured",
+    "meta": {
+      "replayTarget": "billing",
+      "replayId": "rpl-test"
+    },
+    "data": {
+      "amount": 1500
+    },
+    "expect": false
+  },
+  {
+    "name": "billing-17",
+    "pattern": "billing.json",
+    "source": "acme.orders",
+    "detail-type": "order.created",
+    "meta": {
+      "replayTarget": "billing",
+      "replayId": "rpl-test"
+    },
+    "data": {
+      "amount": 1500
+    },
+    "expect": false
+  },
+  {
+    "name": "billing_replay-18",
+    "pattern": "billing_replay.json",
+    "source": "acme.orders",
+    "detail-type": "order.created",
+    "meta": {
+      "replayTarget": "billing",
+      "replayId": "rpl-test"
+    },
+    "data": {
+      "amount": 1500
+    },
+    "expect": true
+  },
+  {
+    "name": "billing_replay-19",
+    "pattern": "billing_replay.json",
+    "source": "acme.payments",
+    "detail-type": "payment.captured",
+    "meta": {
+      "replayTarget": "billing",
+      "replayId": "rpl-test"
+    },
+    "data": {
+      "amount": 1500
+    },
+    "expect": true
+  },
+  {
+    "name": "billing_replay-20",
+    "pattern": "billing_replay.json",
+    "source": "acme.orders",
+    "detail-type": "order.created",
+    "meta": {
+      "replayTarget": "fraud",
+      "replayId": "rpl-test"
+    },
+    "data": {
+      "amount": 1500
+    },
+    "expect": false
+  },
+  {
+    "name": "audit-21",
+    "pattern": "audit.json",
+    "source": "acme.orders",
+    "detail-type": "order.created",
+    "meta": {},
+    "data": {
+      "amount": 1500
+    },
+    "expect": true
+  },
+  {
+    "name": "audit-22",
+    "pattern": "audit.json",
+    "source": "acme.inventory",
+    "detail-type": "inventory.reserved",
+    "meta": {},
+    "data": {
+      "amount": 1500
+    },
+    "expect": true
+  },
+  {
+    "name": "audit-23",
+    "pattern": "audit.json",
+    "source": "other.app",
+    "detail-type": "order.created",
+    "meta": {},
+    "data": {
+      "amount": 1500
+    },
+    "expect": false
+  },
+  {
+    "name": "audit-24",
+    "pattern": "audit.json",
+    "source": "acme.orders",
+    "detail-type": "order.created",
+    "meta": {
+      "replayTarget": "audit",
+      "replayId": "rpl-test"
+    },
+    "data": {
+      "amount": 1500
+    },
+    "expect": false
+  },
+  {
+    "name": "audit_replay-25",
+    "pattern": "audit_replay.json",
+    "source": "acme.orders",
+    "detail-type": "order.created",
+    "meta": {
+      "replayTarget": "audit",
+      "replayId": "rpl-test"
+    },
+    "data": {
+      "amount": 1500
+    },
+    "expect": true
+  },
+  {
+    "name": "audit_replay-26",
+    "pattern": "audit_replay.json",
+    "source": "acme.orders",
+    "detail-type": "order.created",
+    "meta": {},
+    "data": {
+      "amount": 1500
+    },
+    "expect": false
+  },
+  {
+    "name": "archive-27",
+    "pattern": "archive.json",
+    "source": "acme.orders",
+    "detail-type": "order.created",
+    "meta": {},
+    "data": {
+      "amount": 1500
+    },
+    "expect": true
+  },
+  {
+    "name": "archive-28",
+    "pattern": "archive.json",
+    "source": "acme.orders",
+    "detail-type": "order.created",
+    "meta": {
+      "replayTarget": "fraud",
+      "replayId": "rpl-test"
+    },
+    "data": {
+      "amount": 1500
+    },
+    "expect": false
+  }
+]

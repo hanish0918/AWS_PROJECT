@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^[0-9]{1,3}\\.[0-9]{1,3}$"
+    },
+    "correlationId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "causationId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "producedAt": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "producer": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "replayTarget": {
+      "type": "string"
+    },
+    "replayId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,64}$"
+    },
+    "resubmitId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,64}$"
+    }
+  },
+  "required": [
+    "eventId",
+    "schemaVersion",
+    "correlationId",
+    "causationId",
+    "producedAt",
+    "producer"
+  ],
+  "additionalProperties": false
+}

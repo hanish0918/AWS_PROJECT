@@ -1,0 +1,39 @@
+{
+  "$or": [
+    {
+      "detail-type": [
+        {
+          "prefix": "payment."
+        }
+      ],
+      "detail": {
+        "meta": {
+          "replayTarget": [
+            {
+              "exists": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "detail-type": [
+        "order.created"
+      ],
+      "detail": {
+        "meta": {
+          "schemaVersion": [
+            {
+              "prefix": "1."
+            }
+          ],
+          "replayTarget": [
+            {
+              "exists": false
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
