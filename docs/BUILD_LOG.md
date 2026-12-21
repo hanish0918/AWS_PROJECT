@@ -61,3 +61,9 @@
 - Requested strongly consistent reads for both registry operations. Existing cache lifetimes are unchanged.
 - Stored the SHA-256 checksum of the exact incoming UTF-8 body on the publication row. A later intake write can replace the stored body. Fix 38 requires Phase 6 ledger replay to warn and skip if it cannot verify that copy.
 - All 194 offline tests and lint passed with `make test lint`.
+
+### Unsafe number review on phase/03c — 2026-12-21
+
+- Reproduced the lost IDs in 12 cases before changing the parser. It now flags unsafe numbers and finishes reading the envelope before rejecting it. Existing ID validation, fallbacks and size limits still apply.
+- Verified that an unsafe amount before the metadata produced `REJECTED#first` under the real event ID. Publishing the corrected run cleared both failure fields and set `resolvedByRun` to `fixed`.
+- All 198 offline tests and lint passed with `make test lint`.

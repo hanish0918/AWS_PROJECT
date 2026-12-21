@@ -47,24 +47,28 @@ def valid_id(value) -> bool:
     return isinstance(value, str) and bool(c.KEY_ID.fullmatch(value))
 
 
-def _parse_float(token: str) -> float:
-    number = float(token)
-    if not math.isfinite(number):
-        raise ValueError("Non-finite JSON number")
-    # Only digits before the exponent determine whether the input was zero.
-    if number == 0 and token.lower().partition("e")[0].strip("-0."):
-        raise ValueError("Non-zero JSON number rounded to zero")
-    return number
-
-
 def unwrap_event(sqs_message: dict) -> UnwrappedEvent:
     body = sqs_message.get("Body")
     fallback = f"sqs-{sqs_message.get('MessageId', 'unknown')}"
     if not isinstance(body, str):
         raise EnvelopeError("Missing SQS body", fallback)
     size = len(body.encode("utf-8"))
+
+    # Defer rejection so IDs later in the envelope are available for the ledger.
+    number_error = None
+
+    def parse_float(token: str) -> float:
+        nonlocal number_error
+        number = float(token)
+        if not math.isfinite(number):
+            number_error = "Non-finite JSON number"
+        # Only digits before the exponent determine whether the input was zero.
+        elif number == 0 and token.lower().partition("e")[0].strip("-0."):
+            number_error = "Non-zero JSON number rounded to zero"
+        return number
+
     try:
-        raw = json.loads(body, parse_constant=_parse_float, parse_float=_parse_float)
+        raw = json.loads(body, parse_constant=parse_float, parse_float=parse_float)
     except (ValueError, RecursionError):
         raw = None
     if not isinstance(raw, dict):
@@ -112,6 +116,8 @@ def unwrap_event(sqs_message: dict) -> UnwrappedEvent:
             raise error(f"Expected object for {name}")
     if not safe_ids:
         raise error("Invalid eventId or correlationId")
+    if number_error:
+        raise error(number_error)
     return UnwrappedEvent(
         raw,
         raw["source"],

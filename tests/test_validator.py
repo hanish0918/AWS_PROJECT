@@ -276,6 +276,29 @@ def test_resubmit_resolves_all_rejections(v, raw):
         assert "failureStatus" not in row and "failureTimestamp" not in row
 
 
+def test_corrected_resubmit_resolves_unsafe_number(v, raw):
+    # Put the unsafe amount before the IDs so parsing must continue past it.
+    meta = raw["detail"]["meta"]
+    raw["detail"] = {"data": raw["detail"]["data"], "meta": meta}
+    meta["resubmitId"] = "first"
+    body = event_json(raw).replace('"amount":12', '"amount":1e-999')
+    v.process(message(body, ORIGIN))
+    rejected = quarantine(v)
+    assert rejected["errorCode"] == "ENVELOPE_INVALID"
+    assert rejected["ledgerEventId"] == ID and rejected["runId"] == "first"
+    row = rows(v)["REJECTED#first"]
+    assert row["eventId"] == ID and row["correlationId"] == "trace"
+    assert row["failureStatus"] == "REJECTED"
+
+    meta["resubmitId"] = "fixed"
+    v.process(message(raw, ORIGIN))
+    items = rows(v)
+    assert items["PUBLISHED#fixed"]["eventId"] == ID
+    row = items["REJECTED#first"]
+    assert row["resolvedByRun"] == "fixed"
+    assert "failureStatus" not in row and "failureTimestamp" not in row
+
+
 def test_replace_ingested_and_retry_resolution(v, raw):
     raw["detail"]["data"]["amount"] = -1
     v.process(message(raw))

@@ -71,6 +71,27 @@ def test_invalid_number_in_nested_data(raw, token):
     with pytest.raises(EnvelopeError) as exc:
         unwrap_event({"Body": body, "MessageId": "m"})
     assert exc.value.code == "ENVELOPE_INVALID"
+    assert exc.value.event_id == "e" and exc.value.correlation_id == "c"
+
+
+@pytest.mark.parametrize(
+    "field,expected",
+    [
+        ("eventId", ("eb-b", None, "first")),
+        ("correlationId", ("eb-b", None, "first")),
+        ("resubmitId", ("e", "c", "orig")),
+    ],
+)
+def test_unsafe_number_as_id_uses_existing_fallback(raw, field, expected):
+    meta = raw["detail"]["meta"]
+    meta["resubmitId"] = "first"
+    meta[field] = "unsafe"
+    body = event_json(raw).replace('"unsafe"', "1e309")
+    with pytest.raises(EnvelopeError) as exc:
+        unwrap_event({"Body": body, "MessageId": "m"})
+    error = exc.value
+    assert error.code == "ENVELOPE_INVALID"
+    assert (error.event_id, error.correlation_id, error.run_id) == expected
 
 
 @pytest.mark.parametrize("token", ["0e-999", "-0.000E+999", "5e-324", "-1.2e308"])
