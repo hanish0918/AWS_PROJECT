@@ -45,3 +45,19 @@
 - Used fresh botocore configuration objects in the client factory and registry tool because botocore changes the supplied retry dictionary in place.
 - Built DynamoDB Table arguments without reads. Failure history uses five list slots by receive count. DynamoDB needs a list before updating an index. If the first recorded failure occurs after delivery one, retry the conditional update with `initialize=True`. Both forms protect processed rows.
 - All 141 offline tests and lint passed. No live calls.
+
+## Phase 03b — 2026-12-21
+
+- Added the intake validator and 37 offline tests covering all six rejection codes and fixes 1, 5, 9, 19, 21, 22, 24 and 25. The existing validator role already permits ledger queries.
+- Checked every published run before replacing the current run's intake copy. Checked source after type recognition. Invalid runs use `orig`. If the prefixed EventBridge ID itself would exceed the key limit, use the SQS message ID.
+- Sent quarantine messages before saving their IDs. A retry after a failed ledger write can send a second copy. Two validators can also publish concurrently. Consumers must handle repeated delivery safely.
+- Cleared outstanding rejections after publication. A retry of the published run can finish interrupted cleanup without publishing again. It leaves later rejections open.
+- Verified the learning example and ran `make test lint`. All 178 offline tests passed, along with Ruff and Terraform formatting. No live calls.
+
+### Phase 03b review — 2026-12-21
+
+- Wrote regression tests first for fixes 36–38. Nine cases failed before implementation, including an order whose amount became zero and was published.
+- Kept Python integers and floats. Reject non-finite values and non-zero inputs that round to zero. Ignore exponent digits when deciding whether the original value was zero.
+- Requested strongly consistent reads for both registry operations. Existing cache lifetimes are unchanged.
+- Stored the SHA-256 checksum of the exact incoming UTF-8 body on the publication row. A later intake write can replace the stored body. Fix 38 requires Phase 6 ledger replay to warn and skip if it cannot verify that copy.
+- All 194 offline tests and lint passed with `make test lint`.

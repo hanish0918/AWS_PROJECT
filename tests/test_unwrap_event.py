@@ -53,6 +53,32 @@ def test_bad_body(body):
     assert exc.value.event_id == "sqs-m"
 
 
+@pytest.mark.parametrize(
+    "token",
+    [
+        "NaN",
+        "Infinity",
+        "-Infinity",
+        "1e309",
+        "-1E309",
+        "1e-324",
+        "-0.01E-999",
+        "0." + "0" * 400 + "1",
+    ],
+)
+def test_invalid_number_in_nested_data(raw, token):
+    body = event_json(raw).replace('"é"', f"[{token}]")
+    with pytest.raises(EnvelopeError) as exc:
+        unwrap_event({"Body": body, "MessageId": "m"})
+    assert exc.value.code == "ENVELOPE_INVALID"
+
+
+@pytest.mark.parametrize("token", ["0e-999", "-0.000E+999", "5e-324", "-1.2e308"])
+def test_representable_number(raw, token):
+    body = event_json(raw).replace('"é"', token)
+    assert unwrap_event({"Body": body}).data["name"] == float(token)
+
+
 @pytest.mark.parametrize("field", ["source", "detail-type", "detail", "meta", "data"])
 @pytest.mark.parametrize("value", [None, [], 42])
 def test_bad_shape(raw, field, value):

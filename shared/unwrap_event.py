@@ -1,4 +1,5 @@
 import json
+import math
 from dataclasses import dataclass
 
 from shared import constants as c
@@ -31,9 +32,11 @@ class EnvelopeError(ValueError):
         run_id=c.ORIGINAL,
         correlation_id=None,
         code=c.ENVELOPE_INVALID,
+        detail_type="unknown",
     ):
         super().__init__(reason)
         self.code = code
+        self.detail_type = detail_type
         self.reasons = [reason]
         self.event_id = event_id
         self.run_id = run_id
@@ -44,8 +47,14 @@ def valid_id(value) -> bool:
     return isinstance(value, str) and bool(c.KEY_ID.fullmatch(value))
 
 
-def _invalid_number(value):
-    raise ValueError("Invalid JSON number")
+def _parse_float(token: str) -> float:
+    number = float(token)
+    if not math.isfinite(number):
+        raise ValueError("Non-finite JSON number")
+    # Only digits before the exponent determine whether the input was zero.
+    if number == 0 and token.lower().partition("e")[0].strip("-0."):
+        raise ValueError("Non-zero JSON number rounded to zero")
+    return number
 
 
 def unwrap_event(sqs_message: dict) -> UnwrappedEvent:
@@ -55,13 +64,13 @@ def unwrap_event(sqs_message: dict) -> UnwrappedEvent:
         raise EnvelopeError("Missing SQS body", fallback)
     size = len(body.encode("utf-8"))
     try:
-        raw = json.loads(body, parse_constant=_invalid_number)
+        raw = json.loads(body, parse_constant=_parse_float, parse_float=_parse_float)
     except (ValueError, RecursionError):
         raw = None
     if not isinstance(raw, dict):
         raw = {}
     eb_id = raw.get("id")
-    if valid_id(eb_id):
+    if valid_id(eb_id) and valid_id(f"eb-{eb_id}"):
         fallback = f"eb-{eb_id}"
 
     detail = raw.get("detail")
@@ -84,6 +93,9 @@ def unwrap_event(sqs_message: dict) -> UnwrappedEvent:
             run if safe_run else c.ORIGINAL,
             correlation_id if safe_ids else None,
             code,
+            raw["detail-type"]
+            if isinstance(raw.get("detail-type"), str) and raw["detail-type"]
+            else "unknown",
         )
 
     if size > c.MAX_EVENT_BYTES:

@@ -142,3 +142,12 @@ def resolve_original(key, resolved_by_run):
     args = _remove_failure(_update(key, {"resolvedByRun": resolved_by_run}))
     args["ConditionExpression"] = "attribute_exists(#failureStatus)"
     return args
+
+
+def stage_query(event_id, stage):
+    return {
+        "KeyConditionExpression": "#id = :id AND begins_with(#stage, :prefix)",
+        "ExpressionAttributeNames": {"#id": "eventId", "#stage": "stage"},
+        "ExpressionAttributeValues": {":id": event_id, ":prefix": f"{stage}#"},
+        "ConsistentRead": True,
+    }
