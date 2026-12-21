@@ -11,6 +11,7 @@ from moto import mock_aws
 from services.validator import worker
 from shared import eb_client
 from shared.config import Config
+from shared.constants import MAX_EVENT_BYTES
 from shared.unwrap_event import event_json
 
 ID = "12345678-1234-1234-1234-123456789abc"
@@ -220,9 +221,7 @@ def test_oversize(v, raw, malformed):
     v.process(message(body))
     q = quarantine(v)
     assert q["errorCode"] == "PAYLOAD_TOO_LARGE" and q["originalBodyTruncated"]
-    assert len(q["originalBody"].encode()) <= 200 * 1024 and body.startswith(
-        q["originalBody"]
-    )
+    assert q["originalBody"] == body.encode()[:MAX_EVENT_BYTES].decode(errors="ignore")
     row = rows(v)["REJECTED#orig"]
     assert row["rawPayloadOmitted"] and "rawPayload" not in row
     v.sqs.delete_message.assert_called_once()
@@ -329,12 +328,52 @@ def test_rejection_uses_unknown_detail_type(v, raw, length, unsafe, code):
     assert attributes["detailType"]["StringValue"] == "unknown"
     q = quarantine(v)
     assert q["ledgerEventId"] == ID and q["runId"] == "retry"
-    assert q["originalBody"] == body[: 200 * 1024]
+    assert q["originalBody"] == body.encode()[:MAX_EVENT_BYTES].decode()
     assert (
         v.sns.publish.call_args.kwargs["Subject"]
         == f"[event-mesh] Quarantined {code} unknown"
     )
     v.sqs.delete_message.assert_called_once()
+
+
+def test_quarantine_keeps_205_kib_body_with_detail_type_last(v, raw):
+    del raw["detail-type"]
+    raw["detail-type"] = "x" * 257
+    data = raw["detail"]["data"]
+    data["pad"] = ""
+    data["pad"] = "a" * (205 * 1024 - len(event_json(raw).encode()))
+    body = event_json(raw)
+    assert len(body.encode()) == 205 * 1024
+    v.process(message(body))
+
+    q = quarantine(v)
+    assert q["errorCode"] == "UNKNOWN_TYPE"
+    assert q["originalBodyTruncated"] is False
+    assert q["originalBody"] == body
+
+
+@pytest.mark.parametrize("over_limit", [False, True])
+def test_quarantine_size_with_quotes_and_unicode(v, raw, over_limit):
+    data = raw["detail"]["data"]
+    data["amount"] = -1
+    data["pad"] = '"李"' * 34000
+    data["pad"] += "a" * (MAX_EVENT_BYTES - len(event_json(raw).encode()))
+    body = event_json(raw)
+    assert len(body.encode()) == 240 * 1024
+    v.process(message(body + " " if over_limit else body))
+
+    q = quarantine(v)
+    assert q["originalBodyTruncated"] is over_limit
+    assert q["originalBody"] == body
+    sent = v.sqs.send_message.call_args.kwargs
+    size = len(sent["MessageBody"].encode())
+    for name, attr in sent["MessageAttributes"].items():
+        size += (
+            len(name.encode())
+            + len(attr["DataType"].encode())
+            + len(attr["StringValue"].encode())
+        )
+    assert size < 1024 * 1024
 
 
 @pytest.mark.parametrize("bridge_id", ["x" * 257, {"nested": "value"}])

@@ -73,3 +73,9 @@
 - Six of eight new cases failed before the fix. Both normal parsing and early rejection now use the same `detail-type` value for the ledger, quarantine attribute and alert. Empty, non-string or over-256-character values become `unknown`.
 - Applied the same rule to the source and EventBridge ID copied into intake rows. The metadata schema already limits producer, production time and version to shorter strings. Kept the original body, validated IDs and size checks unchanged.
 - Verified oversized types with and without unsafe numbers, including bodies above the size cap. All 206 offline tests and lint passed with `make test lint`.
+
+### Fix 39 on phase/03c — 2026-12-21
+
+- Reproduced the 200 KiB cutoff before changing the worker. A rejected 205 KiB message lost its final `detail-type`. Quarantine now keeps the whole body through 240 KiB and uses the same byte limit as intake for larger messages.
+- Tested a body containing 68,000 quotes and 34,000 Chinese characters at the limit and one byte above it. The larger serialized quarantine message measured 382,166 bytes including attributes, below 1 MiB.
+- All 209 offline tests and lint passed with `make test lint`.

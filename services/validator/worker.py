@@ -22,7 +22,6 @@ META = Draft202012Validator(
     )
 )
 AWS_ERRORS = (BotoCoreError, ClientError)
-QUARANTINE_BYTES = 200 * 1024
 
 
 def errors(validator, value):
@@ -110,6 +109,7 @@ class Validator:
 
     def reject(self, msg, event, code, reasons):
         body = msg["Body"].encode()
+        oversize = len(body) > c.MAX_EVENT_BYTES
         ids = {
             "errorCode": code,
             "ledgerEventId": event.event_id,
@@ -120,8 +120,8 @@ class Validator:
             ids,
             errorDetail=reasons,
             rejectedAt=ledger.iso_timestamp(datetime.now(UTC)),
-            originalBody=body[:QUARANTINE_BYTES].decode(errors="ignore"),
-            originalBodyTruncated=len(body) > QUARANTINE_BYTES,
+            originalBody=body[: c.MAX_EVENT_BYTES].decode(errors="ignore"),
+            originalBodyTruncated=oversize,
         )
         sent = self.sqs.send_message(
             QueueUrl=self.cfg.resources["QUARANTINE_QUEUE_URL"],
@@ -131,7 +131,7 @@ class Validator:
                 for k, v in {"errorCode": code, "detailType": event.detail_type}.items()
             },
         )
-        omitted = {"rawPayloadOmitted": True} if len(body) > c.MAX_EVENT_BYTES else {}
+        omitted = {"rawPayloadOmitted": True} if oversize else {}
         self.record(
             event,
             c.REJECTED,
