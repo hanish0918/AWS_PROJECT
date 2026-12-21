@@ -49,3 +49,24 @@ output "event_ledger_table" {
 output "idempotency_table" {
   value = aws_dynamodb_table.idempotency.name
 }
+
+output "rules" {
+  value = { for name, rule in aws_cloudwatch_event_rule.route : name => { name = rule.name, arn = rule.arn } }
+}
+
+output "role_arns" {
+  value = merge({ dev-host = aws_iam_role.host.arn }, { for name, role in aws_iam_role.app : name => role.arn })
+}
+
+output "instance_ids" {
+  value = { for name, instance in aws_instance.host : name => instance.id }
+}
+
+output "aws_config" {
+  value = local.aws_config
+}
+
+output "env_file" {
+  value     = local.env_file
+  sensitive = false
+}

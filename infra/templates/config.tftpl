@@ -1,0 +1,8 @@
+%{ for name, role_arn in roles ~}
+[profile ${name}]
+role_arn = ${role_arn}
+credential_source = Ec2InstanceMetadata
+role_session_name = eventmesh-${name}
+region = ${region}
+
+%{ endfor ~}
