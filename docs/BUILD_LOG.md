@@ -31,3 +31,9 @@
 - Required both SSH settings before opening port 22. Selected a 90-second heartbeat limit for workers. One-off tools have no heartbeat or automatic restart. Queue addresses expand inside the container after Compose loads the server environment.
 - Added offline IAM and Compose checks using Docker Compose with the example environment. Two plan-only tests using Terraform 1.17.3 and a mocked provider checked the default and combined demo configurations. Run them with `terraform -chdir=infra test -filter=tests/compute.tftest.hcl` (plan-time mocks require Terraform 1.9+).
 - All 33 tests and lint passed. Terraform validation reported the existing DynamoDB key warnings. Deferred live access, bootstrap, builds and deployment checks to PENDING_AWS.md.
+
+## Phase 02 — 2026-12-21
+
+- Compared minor versions numerically against the previous active or deprecated version within each major. Checked unsupported constructs even on first versions and new optional fields.
+- Checked the whole manifest before registry access. Dry runs preview local intent without querying AWS. A repeat registration leaves the stored status alone. Deprecation requires a sunset date and retirement requires prior deprecation.
+- Used Moto for registry and caller identity tests. All 66 offline tests and lint passed. Deferred live seeding to PENDING_AWS.md.

@@ -22,3 +22,7 @@ All items are deferred until final deployment under fix 35. Follow the [deployme
 - [ ] From the admin workstation in `infra/`, use `aws ssm start-session --target "$(terraform output -json instance_ids | jq -r '."dev-host"')"`. On the host run `sudo cloud-init status --wait`, `swapon --show`, `sudo -iu ec2-user`, `docker compose version` and `docker buildx version`. Verify 2 GiB swap, plugin downloads, profile ownership and mode 0644 on the env file.
 - [ ] After the worker code exists, follow the deployment playbook. Check image build, worker health, queue access, role identities and the proof 6 denial matrix. For the multi-EC2 demo verify producer and fraud directly with instance identities and no named profile. Those hosts lack dev-host SSM permissions. Arrange optional restricted SSH access for that demo.
 - [ ] When enabling analytics, refresh **both** files on the running dev host. From `infra/` use `terraform output -raw env_file` and `terraform output -raw aws_config`. Transfer the respective contents to `/etc/eventmesh/env` (0644) and `/home/ec2-user/.aws/config` (owned by ec2-user). Run `docker compose --profile demo up -d --force-recreate` in the checkout. Verify the analytics worker is healthy and receives only matching events.
+
+## Phase 02 — final deployment only
+
+- [ ] Before starting workers, run `docker compose run --rm -e AWS_PROFILE=schema-admin tools python -m tools.seed_registry` from the server checkout. On a fresh table expect six registrations. Repeat the command and expect six unchanged entries.
