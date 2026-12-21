@@ -6,8 +6,10 @@ from unittest.mock import Mock, patch
 import boto3
 import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
+from click.testing import CliRunner
 from moto import mock_aws
 
+from services.producer.__main__ import cli
 from services.validator import worker
 from shared import eb_client
 from shared.config import Config
@@ -604,3 +606,47 @@ def test_duplicate_does_not_resolve_later_rejection(v, raw):
     )
     v.process(message(raw))
     assert rows(v)["REJECTED#later"]["failureStatus"] == "REJECTED"
+
+
+@pytest.mark.parametrize(
+    "scenario,code",
+    [
+        ("bad-envelope", "ENVELOPE_INVALID"),
+        ("unknown-type", "UNKNOWN_TYPE"),
+        ("unknown-version", "UNKNOWN_VERSION"),
+        ("retired-version", "VERSION_RETIRED"),
+        ("schema-violation", "SCHEMA_VIOLATION"),
+        ("oversize", "PAYLOAD_TOO_LARGE"),
+        ("wrong-source", "ENVELOPE_INVALID"),
+    ],
+)
+def test_producer_reaches_quarantine(v, monkeypatch, scenario, code):
+
+    monkeypatch.setenv("INGRESS_BUS_NAME", "ingress")
+    with patch("services.producer.__main__.aws_clients.client") as client:
+        put = client.return_value.put_events
+        put.return_value = {"FailedEntryCount": 0, "Entries": [{"EventId": "bridge"}]}
+        result = CliRunner().invoke(cli, ["bad", "--scenario", scenario])
+        assert result.exit_code == 0, result.output
+        (entry,) = put.call_args.kwargs["Entries"]
+    assert entry["EventBusName"] == "ingress"
+    body = event_json(
+        {
+            "version": "0",
+            "id": "bridge",
+            "account": "123456789012",
+            "time": "2026-12-21T00:00:00Z",
+            "region": "ap-south-1",
+            "resources": [],
+            "source": entry["Source"],
+            "detail-type": entry["DetailType"],
+            "detail": json.loads(entry["Detail"]),
+        }
+    )
+    if scenario == "oversize":
+        assert 240 * 1024 < eb_client.entry_size(entry) < 256_000
+        assert 240 * 1024 < len(body.encode("utf-8")) < 256_000
+    v.process(message(body))
+    assert quarantine(v)["errorCode"] == code
+    assert "REJECTED#orig" in rows(v)
+    v.events.put_events.assert_not_called()

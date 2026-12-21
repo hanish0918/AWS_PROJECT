@@ -79,3 +79,11 @@
 - Reproduced the 200 KiB cutoff before changing the worker. A rejected 205 KiB message lost its final `detail-type`. Quarantine now keeps the whole body through 240 KiB and uses the same byte limit as intake for larger messages.
 - Tested a body containing 68,000 quotes and 34,000 Chinese characters at the limit and one byte above it. The larger serialized quarantine message measured 382,166 bytes including attributes, below 1 MiB.
 - All 209 offline tests and lint passed with `make test lint`.
+
+### Phase 03c — Producer simulator and fix 29 — 2026-12-21
+
+- Added `python -m services.producer` with `send` and `bad`. Both use the shared publisher and only request the ingress bus. Each event gets fresh event and correlation IDs. Publication errors exit non-zero.
+- Defaulted to version 1.0 and the example amount of 1,250 INR. Orders support 1.1 and 2.0 too. The optional failure flag goes in the event data.
+- Kept the six proof 5 cases individually selectable. `all` includes a seventh case, `wrong-source`, which shares the bad envelope rejection code.
+- Added 240 KiB of ASCII padding to an otherwise valid order. The offline publisher accepted a 246,173-byte entry. The validator rejected the 246,333-byte wrapped test message with `PAYLOAD_TOO_LARGE`. Tests enforce a strict upper bound of 256,000 bytes on both sizes.
+- All 229 offline tests and lint passed with `make test lint`.
