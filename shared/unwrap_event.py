@@ -31,9 +31,11 @@ class EnvelopeError(ValueError):
         run_id=c.ORIGINAL,
         correlation_id=None,
         code=c.ENVELOPE_INVALID,
+        detail_type="unknown",
     ):
         super().__init__(reason)
         self.code = code
+        self.detail_type = detail_type
         self.reasons = [reason]
         self.event_id = event_id
         self.run_id = run_id
@@ -61,7 +63,7 @@ def unwrap_event(sqs_message: dict) -> UnwrappedEvent:
     if not isinstance(raw, dict):
         raw = {}
     eb_id = raw.get("id")
-    if valid_id(eb_id):
+    if valid_id(eb_id) and valid_id(f"eb-{eb_id}"):
         fallback = f"eb-{eb_id}"
 
     detail = raw.get("detail")
@@ -84,6 +86,9 @@ def unwrap_event(sqs_message: dict) -> UnwrappedEvent:
             run if safe_run else c.ORIGINAL,
             correlation_id if safe_ids else None,
             code,
+            raw["detail-type"]
+            if isinstance(raw.get("detail-type"), str) and raw["detail-type"]
+            else "unknown",
         )
 
     if size > c.MAX_EVENT_BYTES:

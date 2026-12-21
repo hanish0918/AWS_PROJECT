@@ -26,3 +26,7 @@ All items are deferred until final deployment under fix 35. Follow the [deployme
 ## Phase 02 — final deployment only
 
 - [ ] Before starting workers, run `docker compose run --rm -e AWS_PROFILE=schema-admin tools python -m tools.seed_registry` from the server checkout. On a fresh table expect six registrations. Repeat the command and expect six unchanged entries.
+
+## Phase 03b — final deployment only
+
+- [ ] During proof 5, check the six rejection codes against six quarantine messages and six ledger rows. Match each stored quarantine message ID to its delivery. Verify the corrected event publishes and clears outstanding failures across runs.
