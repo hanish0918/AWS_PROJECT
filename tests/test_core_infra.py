@@ -156,3 +156,65 @@ def test_resource_outputs():
         assert f"aws_sqs_queue.{resource}" in body
         assert "url = queue.url, arn = queue.arn" in body
     assert "aws_sqs_queue.quarantine" in block('output "queues"')
+
+
+def test_routing_rules():
+    source = " ".join(SOURCE.split())
+    assert 'consumers = setsubtract(keys(local.receive_limits), ["intake"])' in source
+    assert '{ ingress-catch-all = "intake" }' in source
+    assert "for name in local.consumers : name => name" in source
+    assert 'for name in local.consumers : "${name}-replay" => name' in source
+    rule = block('resource "aws_cloudwatch_event_rule" "route"')
+    assert "for_each = local.routes" in rule
+    assert 'name = "${var.name_prefix}-${each.key}"' in rule
+    assert (
+        'each.value == "intake" ? aws_cloudwatch_event_bus.ingress.name : aws_cloudwatch_event_bus.domain.name'
+        in rule
+    )
+    assert (
+        'event_pattern = each.value == "intake" ? jsonencode({ account = [data.aws_caller_identity.current.account_id] }) '
+        ': file("${path.module}/patterns/${replace(each.key, "-", "_")}.json")' in rule
+    )
+
+
+def test_routing_targets():
+    target = block('resource "aws_cloudwatch_event_target" "route"')
+    assert "for_each = aws_cloudwatch_event_rule.route" in target
+    assert "event_bus_name = each.value.event_bus_name rule = each.value.name" in target
+    assert (
+        'local.routes[each.key] == "audit" ? aws_sns_topic.audit.arn : aws_sqs_queue.work[local.routes[each.key]].arn'
+        in target
+    )
+    assert 'dead_letter_config { arn = aws_sqs_queue.dlq["eb-delivery"].arn }' in target
+    assert "maximum_retry_attempts = 10" in target
+    assert "maximum_event_age_in_seconds = 3600" in target
+
+
+def test_routing_policies():
+    assert (
+        "for name, destination in local.routes : destination => aws_cloudwatch_event_rule.route[name].arn..."
+        in " ".join(SOURCE.split())
+    )
+    work = block('resource "aws_sqs_queue_policy" "work"')
+    delivery = block('resource "aws_sqs_queue_policy" "delivery"')
+    audit = block('resource "aws_sns_topic_policy" "audit"')
+    for policy in (work, delivery, audit):
+        assert 'Effect = "Allow"' in policy
+        assert 'Condition = { ArnEquals = { "aws:SourceArn" =' in policy
+        assert '"*"' not in policy
+    assert "for_each = aws_sqs_queue.work" in work
+    assert 'each.key == "audit" ? "sns.amazonaws.com" : "events.amazonaws.com"' in work
+    assert (
+        'each.key == "audit" ? [aws_sns_topic.audit.arn] : local.rule_arns[each.key]'
+        in work
+    )
+    assert 'Action = "sqs:SendMessage" Resource = each.value.arn' in work
+    for policy in (delivery, audit):
+        assert 'Principal = { Service = "events.amazonaws.com" }' in policy
+    assert (
+        'Action = "sqs:SendMessage" Resource = aws_sqs_queue.dlq["eb-delivery"].arn'
+        in delivery
+    )
+    assert "values(aws_cloudwatch_event_rule.route)[*].arn" in delivery
+    assert 'Action = "sns:Publish" Resource = aws_sns_topic.audit.arn' in audit
+    assert '"aws:SourceArn" = local.rule_arns["audit"]' in audit
