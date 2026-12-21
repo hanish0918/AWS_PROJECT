@@ -25,3 +25,22 @@
 
 ## Known limit (document, do not build)
 An event near 1 MB can exceed the queue limit after EventBridge adds its envelope, and is then lost to intake. Say so in PRODUCTION_READINESS.
+
+## Round 2 (wins over PLANS.md and over earlier fixes above)
+18. Replay source (replaces the --source-run default): use the newest run that has a PUBLISHED# row and read that run's INGESTED# payload. --source-run must also have a PUBLISHED# row. Remove meta.resubmitId before replaying and add meta.replaySourceRun.
+19. Resolving rejections (replaces fix 10's resolve step): the resubmit tool never clears a failure. After ANY successful publish, the validator queries the event's REJECTED# rows and clears failureStatus/failureTimestamp on each, setting resolvedByRun.
+20. Resolving consumer failures: the consumer does it, on CONSUMED#<name>#<replaySourceRun or orig>. The replay tool needs no UpdateItem.
+21. INGESTED# is an unconditional Put (after the duplicate check), so it holds the latest payload for that run.
+22. Source check: shared/constants.py maps order.created=acme.orders, payment.captured=acme.payments, inventory.reserved=acme.inventory. After the registry finds the type, a wrong or unmapped source is REJECT ENVELOPE_INVALID.
+23. Replay role: StartReplay also needs the domain bus ARN.
+24. Rejection order: send to quarantine, then write REJECTED# with quarantineMessageId. A retry may create a duplicate quarantine message; that is accepted.
+25. An invalid run id is ENVELOPE_INVALID, recorded under run "orig".
+26. Idempotency TTL is 15 days (longer than DLQ retention).
+27. Known limit: two validators can both publish the same event. Consumer idempotency covers it. Document it, do not build locking.
+28. Proof 5 uses six scenarios, one per rejection code: bad envelope, unknown type, unknown version, retired version, schema violation, oversize. Expect 6 REJECTED rows and 6 quarantine messages. Each consumer's rows equal the valid events that match ITS rule.
+29. Producer CLI: `send --type order|payment|inventory [--version V] [--amount N] [--count N] [--fail-consumer NAME]` and `bad --scenario <one of the six|wrong-source|all>`. Print eventId and correlationId. Exit non-zero if publishing fails.
+30. Phase 2 may create the parts of shared/ it needs (constants, config, aws_clients). Phase 3a completes them.
+31. Lint is `ruff check .`, `ruff format --check .` and, once infra/ exists, `terraform fmt -check -recursive infra`.
+32. Recovery role also gets GetQueueAttributes on intake and consumer queues; tools read QueueArn from it.
+33. After enabling analytics, the human refreshes both /etc/eventmesh/env and /home/ec2-user/.aws/config from Terraform outputs.
+34. make patterns-live runs under the human's admin identity. No project role gets TestEventPattern.
