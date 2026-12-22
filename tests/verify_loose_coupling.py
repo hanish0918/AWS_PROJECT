@@ -15,6 +15,9 @@ import boto3
 from botocore.exceptions import BotoCoreError, ClientError
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from shared import eb_client
+
 env = os.environ
 BAD = {
     "bad-envelope": "ENVELOPE_INVALID",
@@ -72,6 +75,38 @@ def static(root=ROOT):
         in " ".join(iam.split()),
         "producer policy binding",
     )
+    # Any other grant could widen the producer role, so the full list is pinned.
+    grants = {}
+    for file in (root / "infra").rglob("*.tf"):
+        source = file.read_text()
+        check(
+            not re.search(r"\b(managed_policy_arns|inline_policy)\b", source),
+            f"extra policy binding in {file}",
+        )
+        if file.name not in ("iam.tf", "compute.tf", "outputs.tf"):
+            check("aws_iam_role.app" not in source, f"role used in {file}")
+        for kind, name, block in re.findall(
+            r'resource "(aws_iam_\w*(?:polic|attachment)\w*)" "(\w+)" \{(.*?)\n\}',
+            source,
+            re.DOTALL,
+        ):
+            grants[f"{kind}.{name}"] = " ".join(block.split())
+    check(
+        set(grants)
+        == {
+            "aws_iam_role_policy.app",
+            "aws_iam_role_policy.host",
+            "aws_iam_role_policy_attachment.ssm",
+        },
+        f"unexpected IAM grants {sorted(grants)}",
+    )
+    check(
+        "role = aws_iam_role.app[each.key].name policy = local.policies[each.key]"
+        in grants["aws_iam_role_policy.app"],
+        "role policy binding",
+    )
+    for name in ("aws_iam_role_policy.host", "aws_iam_role_policy_attachment.ssm"):
+        check("role = aws_iam_role.host.name" in grants[name], f"{name} binding")
     return "Producer and validator isolated, producer policy limited to ingress"
 
 
@@ -114,9 +149,19 @@ def session(role):
     return boto3.Session(profile_name=role, region_name=env["AWS_REGION"])
 
 
+DENIED = {"AccessDenied", "AccessDeniedException"}
+
+
 def deny(role, operation, call):
     try:
-        response = call()
+        call()
+    except eb_client.PutEventsError as exc:
+        codes = {result.get("ErrorCode") for result in exc.results}
+        check(
+            operation == "PutEvents" and codes and codes <= DENIED,
+            f"{role} {operation} failed without AccessDenied",
+        )
+        return f"{role} PutEvents: {exc.results}"
     except ClientError as exc:
         if exc.operation_name != operation or exc.response["Error"]["Code"] not in (
             "AccessDenied",
@@ -124,18 +169,17 @@ def deny(role, operation, call):
         ):
             raise
         return f"{role} {operation}: {exc.response['Error']['Message']}"
-    entries = response.get("Entries", [])
-    if (
-        operation == "PutEvents"
-        and len(entries) == 1
-        and entries[0].get("ErrorCode") in ("AccessDeniedException", "AccessDenied")
-    ):
-        return f"{role} PutEvents: {entries[0]}"
     raise ValueError(f"{role} {operation} did not return AccessDenied")
 
 
 def matrix(role, client):
-    results = []
+    # A wrong or weaker profile would be denied everything and look like a pass.
+    arn = client("sts").get_caller_identity()["Arn"]
+    check(
+        re.search(rf":assumed-role/[\w+=,.@-]+?-{role}-role/", arn),
+        f"expected the {role} role, got {arn}",
+    )
+    results = [f"{role} identity {arn}"]
 
     def probe(service, method, operation, **kwargs):
         fn = getattr(client(service), method)
@@ -148,18 +192,18 @@ def matrix(role, client):
         elif role == "validator":
             buses = buses[:1]
         for bus in buses:
-            probe(
-                "events",
-                "put_events",
-                "PutEvents",
-                Entries=[
-                    {
-                        "EventBusName": env[bus],
-                        "Source": "proof",
-                        "DetailType": "probe",
-                        "Detail": "{}",
-                    }
-                ],
+            entry = {
+                "EventBusName": env[bus],
+                "Source": "proof",
+                "DetailType": "probe",
+                "Detail": "{}",
+            }
+            results.append(
+                deny(
+                    role,
+                    "PutEvents",
+                    lambda entry=entry: eb_client.put_events(client("events"), [entry]),
+                )
             )
     if role in ("producer", "fraud", "replay"):
         queue = "BILLING_QUEUE_URL" if role == "fraud" else "FRAUD_QUEUE_URL"

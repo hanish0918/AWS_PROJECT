@@ -59,3 +59,6 @@ An event near 1 MB can exceed the queue limit after EventBridge adds its envelop
 43. fraud and fraud_replay match amount only for schemaVersion 1.x and money.amount only for 2.x (approved change to protected files; 30 pattern cases). The fraud handler uses the same split. Still needs make patterns-live.
 44. A confirmed duplicate also resolves the source failure, before the delete.
 45. attemptLog is appended then trimmed to the newest 5 using UpdateItem ReturnValues (replaces the fixed slot in fix 6).
+46. Proof 6 checks the assumed role before each matrix and probes PutEvents through shared/eb_client.
+47. Proof 7 pins the complete list of IAM grants in infra/.
+48. Registry expressions alias every attribute.

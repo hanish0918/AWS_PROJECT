@@ -159,8 +159,17 @@ def test_permissions(monkeypatch):
         getattr(client, name).side_effect = ClientError(
             {"Error": {"Code": "AccessDenied", "Message": "denied"}}, op
         )
-    mock = Mock()
-    mock.return_value.client.return_value = client
+
+    def session(role):
+        def build(service):
+            client.get_caller_identity.return_value = {
+                "Arn": f"arn:aws:sts::1:assumed-role/em-{role}-role/x"
+            }
+            return client
+
+        return Mock(client=build)
+
+    mock = session
     monkeypatch.setattr(proof, "session", mock)
     assert proof.permissions().count("denied") == 15
     for op in ("AssumeRole", "GetItem"):
@@ -186,3 +195,37 @@ def test_offline(tmp_path, monkeypatch):
     assert "Offline" in report and "7 | PASS" in report and report.count("NOT RUN") == 7
     (tmp_path / "services/producer/worker.py").write_text("FRAUD_QUEUE_URL")
     assert proof.main(root=tmp_path) == 1
+
+
+def test_wrong_identity_is_not_a_pass():
+    client = Mock()
+    client.return_value.get_caller_identity.return_value = {
+        "Arn": "arn:aws:sts::1:assumed-role/em-audit-role/x"
+    }
+    with pytest.raises(ValueError, match="expected the fraud role"):
+        proof.matrix("fraud", client)
+
+
+def test_denied_entry_from_shared_publisher():
+    error = proof.eb_client.PutEventsError([{}], [{"ErrorCode": "AccessDenied"}])
+    assert "AccessDenied" in proof.deny(
+        "producer", "PutEvents", Mock(side_effect=error)
+    )
+    throttled = proof.eb_client.PutEventsError([{}], [{"ErrorCode": "Throttling"}])
+    with pytest.raises(ValueError):
+        proof.deny("producer", "PutEvents", Mock(side_effect=throttled))
+
+
+def test_extra_producer_grant_fails(tmp_path):
+    for service in ("producer", "validator"):
+        (tmp_path / "services" / service).mkdir(parents=True)
+        (tmp_path / "services" / service / "worker.py").write_text("")
+    (tmp_path / "infra").mkdir()
+    iam = (proof.ROOT / "infra/iam.tf").read_text()
+    (tmp_path / "infra/iam.tf").write_text(iam)
+    proof.static(tmp_path)
+    (tmp_path / "infra/extra.tf").write_text(
+        'resource "aws_iam_role_policy_attachment" "x" {\n  role = "em-producer-role"\n}\n'
+    )
+    with pytest.raises(ValueError, match="unexpected IAM grants"):
+        proof.static(tmp_path)

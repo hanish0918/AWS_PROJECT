@@ -114,3 +114,7 @@ Run live from the host checkout so Compose can pause and restore workers, profil
 ## Phase 07b — operator documentation
 
 Mapped the six objectives and twelve connections, documented recovery choices and limits, and separated workstation, dev host and demo host commands. Checked module and flag names, Compose services and mounts, role profiles, Terraform outputs, and six dry-run registrations offline. The proof runner needs a host Python environment and Compose access. Live instructions remain unverified.
+
+## Phase 08 — audit fixes
+
+Fixed all nine findings (FIXES 41 to 48). The routing patterns and pattern cases are protected files; the user approved the change. No AWS calls. The Compose test was not run in the fixing environment (no Docker).

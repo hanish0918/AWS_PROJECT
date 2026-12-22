@@ -11,8 +11,9 @@ class EntryTooLarge(ValueError):
 
 
 class PutEventsError(Exception):
-    def __init__(self, failed_entries):
+    def __init__(self, failed_entries, results=()):
         self.failed_entries = failed_entries
+        self.results = list(results)
         super().__init__(f"{len(failed_entries)} entries failed to publish")
 
 
@@ -59,4 +60,4 @@ def _send(client, entries, pending, results):
         if not response["FailedEntryCount"]:
             return
         pending = [i for i in pending if "ErrorCode" in results[i]]
-    raise PutEventsError([entries[i] for i in pending])
+    raise PutEventsError([entries[i] for i in pending], [results[i] for i in pending])
