@@ -1,13 +1,14 @@
 """Human-run EventBridge pattern checks. No events are published."""
 
 import json
+import os
 from pathlib import Path
 from uuid import uuid4
 
 import boto3
 
 ROOT = Path(__file__).resolve().parents[1]
-REGION = "ap-south-1"
+REGION = os.environ.get("AWS_REGION", "ap-south-1")
 
 
 def build_event(case):
