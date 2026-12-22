@@ -87,3 +87,11 @@
 - Kept the six proof 5 cases individually selectable. `all` includes a seventh case, `wrong-source`, which shares the bad envelope rejection code.
 - Added 240 KiB of ASCII padding to an otherwise valid order. The offline publisher accepted a 246,173-byte entry. The validator rejected the 246,333-byte wrapped test message with `PAYLOAD_TOO_LARGE`. Tests enforce a strict upper bound of 256,000 bytes on both sizes.
 - All 229 offline tests and lint passed with `make test lint`.
+
+### Phase 04 — Consumers — 2026-12-22
+
+- Added the shared SQS loop and four handlers. Each poll requests one message. Fraud uses the routing threshold of 1,000. Ledger results are capped at 1 KiB on a UTF-8 boundary.
+- Fixes 6, 7 and 26 use the existing ledger helpers. One transaction creates a 15-day duplicate key and updates the processed row. Conditional failure writes protect completed work and preserve up to five attempts without ledger reads.
+- For fixes 18 and 20, successful replays resolve this consumer's failure on replaySourceRun, defaulting to orig. The consumer leaves rejection, intake and publication rows alone (19, 21, 38). Source selection and digest comparison belong to phase 6. Consumer tests cover unsafe numbers (36). Existing validator tests cover registry consistency and quarantine boundaries (37, 39).
+- All 250 tests and lint passed with `make test lint`. Moto simulated three receives and dead-letter delivery. No live AWS operations ran.
+- Docker needed a temporary configuration directory because the home directory was read-only. Compose warned that Buildx was missing but built all six images with demo and tools enabled. The first build fetched Python and pip packages. A separate build with networking disabled for Dockerfile steps failed at pip install after DNS failures for boto3 (ResolutionImpossible, exit 1). A fresh build needs package access.
