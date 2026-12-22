@@ -95,3 +95,10 @@
 - For fixes 18 and 20, successful replays resolve this consumer's failure on replaySourceRun, defaulting to orig. The consumer leaves rejection, intake and publication rows alone (19, 21, 38). Source selection and digest comparison belong to phase 6. Consumer tests cover unsafe numbers (36). Existing validator tests cover registry consistency and quarantine boundaries (37, 39).
 - All 250 tests and lint passed with `make test lint`. Moto simulated three receives and dead-letter delivery. No live AWS operations ran.
 - Docker needed a temporary configuration directory because the home directory was read-only. Compose warned that Buildx was missing but built all six images with demo and tools enabled. The first build fetched Python and pip packages. A separate build with networking disabled for Dockerfile steps failed at pip install after DNS failures for boto3 (ResolutionImpossible, exit 1). A fresh build needs package access.
+
+### Phase 05 — Trace and recovery — 2026-12-22
+
+- Trace uses the replay profile for ledger queries. Correlation searches fetch each event once with a field list that excludes raw payloads. Failure searches read both open failure partitions. Missing or invalid production times leave latency unavailable.
+- Fix 32 was already in the recovery policy. Redrive reads QueueArn from both queues. The runbook covers manual recovery and when to use each tool.
+- Fixes 10 and 19 keep truncated messages in quarantine and leave resolution entirely to the validator. The resubmit command previews up to ten matches by default. Execution sends to intake, records RESUBMIT with the local username, then deletes from quarantine. The operations are separate, so a partial failure can cause another delivery. Reused the envelope number checks to prevent silent changes during JSON parsing.
+- Offline tests exercise the repair through publication and trace. All 274 tests and lint passed with `make test lint`. Live checks remain in PENDING_AWS.md.

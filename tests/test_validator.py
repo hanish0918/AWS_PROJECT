@@ -650,3 +650,54 @@ def test_producer_reaches_quarantine(v, monkeypatch, scenario, code):
     assert quarantine(v)["errorCode"] == code
     assert "REJECTED#orig" in rows(v)
     v.events.put_events.assert_not_called()
+
+
+def test_quarantine_cli_leaves_rejection_until_publication(
+    v, raw, monkeypatch, tmp_path
+):
+    from shared import aws_clients
+    from tools.resubmit_quarantine import cli as resubmit
+    from tools.trace_cli import cli as trace
+
+    raw["detail"]["data"]["amount"] = -1
+    raw["detail"]["meta"]["resubmitId"] = "prior"
+    v.process(message(raw, ORIGIN))
+    rejected = rows(v)["REJECTED#prior"]
+    sqs = Mock()
+    sqs.receive_message.side_effect = [{"Messages": [message(quarantine(v))]}, {}]
+    monkeypatch.setattr(aws_clients, "client", lambda service: sqs)
+    monkeypatch.setenv("AWS_REGION", v.cfg.region)
+    monkeypatch.setenv("EVENT_LEDGER_TABLE", "ledger")
+    monkeypatch.setenv("QUARANTINE_QUEUE_URL", "bad")
+    monkeypatch.setenv("INTAKE_QUEUE_URL", "in")
+    patch_file = tmp_path / "patch.json"
+    patch_file.write_text('{"amount":10}')
+    result = CliRunner().invoke(resubmit, ["--patch", str(patch_file), "--execute"])
+    assert result.exit_code == 0, (result.output, result.exception)
+    sent = sqs.send_message.call_args.kwargs
+    assert sent["QueueUrl"] == "in"
+    assert sent["MessageAttributes"] == {
+        "recoveryOrigin": {"DataType": "String", "StringValue": "resubmit_quarantine"}
+    }
+    sqs.delete_message.assert_called_once_with(QueueUrl="bad", ReceiptHandle="handle")
+    run = json.loads(sent["MessageBody"])["detail"]["meta"]["resubmitId"]
+    assert run.startswith("rsb-") and len(run.split("-")[-1]) == 6
+    raw["detail"]["meta"]["resubmitId"] = run
+    raw["detail"]["data"]["amount"] = 10
+    assert sent["MessageBody"] == event_json(raw)
+    assert rows(v)["REJECTED#prior"] == rejected
+    entry = rows(v)["RESUBMIT#" + run]
+    assert entry["patchApplied"] and entry["requestedBy"]
+    assert entry["originalErrorCode"] == rejected["errorCode"]
+    assert entry["status"] == "RESUBMITTED"
+    v.process(message(raw, sent["MessageAttributes"]))
+    assert "PUBLISHED#" + run in rows(v)
+    assert rows(v)["REJECTED#prior"]["resolvedByRun"] == run
+    assert "failureStatus" not in rows(v)["REJECTED#prior"]
+
+    history = CliRunner().invoke(trace, ["--event-id", ID, "--json"])
+    assert history.exit_code == 0, history.exception
+    assert "private" not in history.output and "rawPayload" not in history.output
+    groups = {group["runId"]: group for group in json.loads(history.output)}
+    assert groups["prior"]["stages"][-1]["resolvedByRun"] == run
+    assert "latencyMs" in groups[run]
