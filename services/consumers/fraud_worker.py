@@ -5,7 +5,7 @@ def handle(event):
     data = event.data
     amount = (
         data["money"]["amount"]
-        if event.meta.get("schemaVersion") == "2.0"
+        if event.meta.get("schemaVersion", "").startswith("2.")
         else data["amount"]
     )
     return "REVIEW" if amount >= 1000 else "CLEAR"

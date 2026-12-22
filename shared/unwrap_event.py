@@ -47,8 +47,20 @@ def valid_id(value) -> bool:
     return isinstance(value, str) and bool(c.KEY_ID.fullmatch(value))
 
 
+def _encodable(value: str) -> bool:
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:  # an escaped, unpaired surrogate such as \ud800
+        return False
+    return True
+
+
 def _envelope_text(value: object) -> str:
-    if isinstance(value, str) and 0 < len(value) <= c.MAX_ENVELOPE_FIELD_CHARS:
+    if (
+        isinstance(value, str)
+        and 0 < len(value) <= c.MAX_ENVELOPE_FIELD_CHARS
+        and _encodable(value)
+    ):
         return value
     return "unknown"
 
@@ -63,7 +75,9 @@ def checked_float(token: str) -> float:
     return number
 
 
-def unwrap_event(sqs_message: dict) -> UnwrappedEvent:
+def unwrap_event(
+    sqs_message: dict, max_bytes: int = c.MAX_EVENT_BYTES
+) -> UnwrappedEvent:
     body = sqs_message.get("Body")
     fallback = f"sqs-{sqs_message.get('MessageId', 'unknown')}"
     if not isinstance(body, str):
@@ -115,8 +129,8 @@ def unwrap_event(sqs_message: dict) -> UnwrappedEvent:
             detail_type,
         )
 
-    if size > c.MAX_EVENT_BYTES:
-        raise error("SQS body exceeds 240 KiB", c.PAYLOAD_TOO_LARGE)
+    if size > max_bytes:
+        raise error("SQS body exceeds the size limit", c.PAYLOAD_TOO_LARGE)
     if not safe_run:
         raise error("Invalid run id")
     if not raw:
@@ -131,6 +145,12 @@ def unwrap_event(sqs_message: dict) -> UnwrappedEvent:
         raise error("Invalid eventId or correlationId")
     if number_error:
         raise error(number_error)
+    try:
+        usable = _encodable(event_json(raw))
+    except RecursionError:
+        usable = False
+    if not usable:
+        raise error("Invalid Unicode or nesting")
     return UnwrappedEvent(
         raw,
         _envelope_text(raw["source"]),

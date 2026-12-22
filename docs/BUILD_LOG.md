@@ -102,3 +102,19 @@
 - Fix 32 was already in the recovery policy. Redrive reads QueueArn from both queues. The runbook covers manual recovery and when to use each tool.
 - Fixes 10 and 19 keep truncated messages in quarantine and leave resolution entirely to the validator. The resubmit command previews up to ten matches by default. Execution sends to intake, records RESUBMIT with the local username, then deletes from quarantine. The operations are separate, so a partial failure can cause another delivery. Reused the envelope number checks to prevent silent changes during JSON parsing.
 - Offline tests exercise the repair through publication and trace. All 274 tests and lint passed with `make test lint`. Live checks remain in PENDING_AWS.md.
+
+## Phase 06 — replay
+
+Mode B limits unique candidates before fetching payloads, checks the selected publication against the exact stored body, and rechecks the source's selection fields. Only-failed looks at that consumer's source run. Publication precedes the request record, so interruption between them requires checking delivery. Mode A uses the normal rule ARN. Existing replay IAM already grants StartReplay on the domain bus. Routing checked structurally offline.
+
+## Phase 07a — evidence
+
+Run live from the host checkout so Compose can pause and restore workers, profiles can be selected and evidence persists. No Docker socket mount. Use an isolated deployment with an empty quarantine. Proof 5 restores message visibility and asks the operator to confirm emails. Proof 8 watches approximate queue counts for 60 seconds with unrelated workers stopped. The observation window cannot rule out indefinitely delayed delivery. Multi-instance IAM results require separate operator evidence. Only proof 7 and structural checks ran offline. Fake tests check the live logic.
+
+## Phase 07b — operator documentation
+
+Mapped the six objectives and twelve connections, documented recovery choices and limits, and separated workstation, dev host and demo host commands. Checked module and flag names, Compose services and mounts, role profiles, Terraform outputs, and six dry-run registrations offline. The proof runner needs a host Python environment and Compose access. Live instructions remain unverified.
+
+## Phase 08 — audit fixes
+
+Fixed all nine findings (FIXES 41 to 48). The routing patterns and pattern cases are protected files; the user approved the change. No AWS calls. The Compose test was not run in the fixing environment (no Docker).

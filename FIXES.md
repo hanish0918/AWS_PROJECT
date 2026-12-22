@@ -52,3 +52,13 @@ An event near 1 MB can exceed the queue limit after EventBridge adds its envelop
 38. Each PUBLISHED# row stores payloadSha256, the SHA-256 hex digest of the exact UTF-8 SQS body the validator read for that publication. In Phase 6, before modifying or publishing an event, Mode B replay must compare this digest with the SHA-256 of the same run's INGESTED# rawPayload, including when --source-run is supplied. Skip the event with a warning if either value is missing or the digests differ.
 39. Quarantine keeps the complete originalBody with originalBodyTruncated=false through MAX_EVENT_BYTES (240 KiB of UTF-8). Only larger bodies are truncated to the longest complete UTF-8 prefix within that limit and marked originalBodyTruncated=true. This replaces the 200 KB cutoff in §8.
 40. Replay names must not be 'orig' or start with 'rpl-' or 'rsb-' (any letter case). replay_cli rejects them before calling StartReplay. Implement and test in phase 6.
+
+## Phase 08 audit
+41. Reject unpaired surrogates and unserialisably deep JSON as ENVELOPE_INVALID.
+42. The 240 KiB contract cap applies at intake. Consumers accept bodies up to 256 KiB (MAX_REPLAY_BYTES), because replay adds fields.
+43. fraud and fraud_replay match amount only for schemaVersion 1.x and money.amount only for 2.x (approved change to protected files; 30 pattern cases). The fraud handler uses the same split. Still needs make patterns-live.
+44. A confirmed duplicate also resolves the source failure, before the delete.
+45. attemptLog is appended then trimmed to the newest 5 using UpdateItem ReturnValues (replaces the fixed slot in fix 6).
+46. Proof 6 checks the assumed role before each matrix and probes PutEvents through shared/eb_client.
+47. Proof 7 pins the complete list of IAM grants in infra/.
+48. Registry expressions alias every attribute.

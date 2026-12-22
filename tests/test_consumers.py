@@ -328,3 +328,35 @@ def test_idempotency_read_outage_is_retried(worker):
     worker.handler.assert_not_called()
     worker.sqs.delete_message.assert_not_called()
     assert not worker.history.scan()["Items"]
+
+
+def test_replay_of_maximum_size_event_is_accepted(worker):
+    data = {"amount": 1000, "pad": ""}
+    size = len(message(data=data)["Body"].encode())
+    data["pad"] = "x" * (240 * 1024 - size)
+    msg = message(data=data, replayTarget="fraud", replayId="rpl-1")
+    assert len(msg["Body"].encode()) > 240 * 1024
+    worker.process(msg)
+    assert row(worker, "rpl-1")["status"] == "PROCESSED"
+
+
+def test_attempt_log_keeps_newest_across_redrive(worker):
+    errors = [type(f"E{n}", (Exception,), {}) for n in range(1, 8)]
+    worker.handler.side_effect = errors
+    for count in (1, 2, 3, 1, 2, 3, 1):
+        worker.process(message(count))
+    done = row(worker)
+    assert [a["error"] for a in done["attemptLog"]] == ["E3", "E4", "E5", "E6", "E7"]
+    assert done["attempts"] == 7
+
+
+def test_duplicate_delivery_still_resolves_source_failure(worker):
+    worker.handler.side_effect = [ValueError(), "CLEAR"]
+    worker.process(message())
+    replay = message(replayTarget="fraud", replayId="rpl-1")
+    with patch.object(worker, "resolve"):  # stopped before resolving
+        worker.process(replay)
+    assert row(worker)["failureStatus"] == "FAILED"
+    worker.process(replay)
+    assert row(worker)["resolvedByRun"] == "rpl-1"
+    assert "failureStatus" not in row(worker)

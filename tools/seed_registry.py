@@ -29,7 +29,8 @@ def register(table, contract, caller):
     try:
         table.put_item(
             Item=item,
-            ConditionExpression="attribute_not_exists(eventType) AND attribute_not_exists(version)",
+            ConditionExpression="attribute_not_exists(#type) AND attribute_not_exists(#version)",
+            ExpressionAttributeNames={"#type": "eventType", "#version": "version"},
         )
     except table.meta.client.exceptions.ConditionalCheckFailedException:
         existing = table.get_item(Key=key, ConsistentRead=True).get("Item", {})
@@ -44,15 +45,17 @@ def transition(table, event_type, version, status, sunset_date):
     previous = ACTIVE if status == DEPRECATED else DEPRECATED
     values = {":previous": previous, ":status": status}
     update = "SET #status = :status"
+    names = {"#status": "status"}
     if sunset_date:
-        update += ", sunsetDate = :date"
+        update += ", #sunset = :date"
+        names["#sunset"] = "sunsetDate"
         values[":date"] = sunset_date
     try:
         table.update_item(
             Key={"eventType": event_type, "version": version},
             UpdateExpression=update,
             ConditionExpression="#status = :previous",
-            ExpressionAttributeNames={"#status": "status"},
+            ExpressionAttributeNames=names,
             ExpressionAttributeValues=values,
         )
     except table.meta.client.exceptions.ConditionalCheckFailedException:

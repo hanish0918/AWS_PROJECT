@@ -14,7 +14,7 @@ def test_supplied_files():
             assert (schemas / event_type / f"{version}.json").is_file()
 
     cases = json.loads((ROOT / "tests/pattern_cases.json").read_text())
-    assert len(cases) == 28
+    assert len(cases) == 30
     patterns = ROOT / "infra/patterns"
     assert (patterns / "analytics.json").is_file()
     assert (patterns / "analytics_replay.json").is_file()

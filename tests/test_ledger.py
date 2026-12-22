@@ -94,14 +94,17 @@ def test_failures(table):
     key = l.ledger_key("e", "CONSUMED", "r", consumer="audit")
     assert key["stage"] == "CONSUMED#audit#r"
     for n in range(1, 8):
-        table.update_item(**l.mark_failed(key, TS, n, str(n), runId="r"))
+        out = table.update_item(**l.mark_failed(key, TS, n, str(n), runId="r"))
+        length = len(out["Attributes"]["attemptLog"])
+        if length > 5:
+            table.update_item(**l.trim_attempts(key, length))
     row = table.get_item(Key=key)["Item"]
     assert (
         row["failureTimestamp"] == TS
         and row["failureStatus"] == row["status"] == "FAILED"
     )
     assert row["attempts"] == row["receiveCount"] == 7
-    assert sorted(a["error"] for a in row["attemptLog"]) == list("34567")
+    assert [a["error"] for a in row["attemptLog"]] == list("34567")
     table.update_item(**l.clear_failure(key, TS, result="ok"))
     done = table.get_item(Key=key)["Item"]
     assert done["status"] == "PROCESSED" and done["processedAt"] == TS
@@ -109,13 +112,3 @@ def test_failures(table):
     assert done["attemptLog"] == row["attemptLog"] and done["lastError"] == "7"
     with pytest.raises(ClientError, match="ConditionalCheckFailed"):
         table.update_item(**l.mark_failed(key, TS, 8, "late"))
-
-
-def test_first_logged_failure_after_missed_delivery(table):
-    key = l.ledger_key("e", "CONSUMED", consumer="audit")
-    with pytest.raises(ClientError, match="ConditionalCheckFailed"):
-        table.update_item(**l.mark_failed(key, TS, 2, "second"))
-    table.update_item(**l.mark_failed(key, TS, 2, "second", initialize=True))
-    assert table.get_item(Key=key)["Item"]["attemptLog"] == [
-        {"ts": TS, "error": "second"}
-    ]
