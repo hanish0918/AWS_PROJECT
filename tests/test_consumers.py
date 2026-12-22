@@ -328,3 +328,13 @@ def test_idempotency_read_outage_is_retried(worker):
     worker.handler.assert_not_called()
     worker.sqs.delete_message.assert_not_called()
     assert not worker.history.scan()["Items"]
+
+
+def test_replay_of_maximum_size_event_is_accepted(worker):
+    data = {"amount": 1000, "pad": ""}
+    size = len(message(data=data)["Body"].encode())
+    data["pad"] = "x" * (240 * 1024 - size)
+    msg = message(data=data, replayTarget="fraud", replayId="rpl-1")
+    assert len(msg["Body"].encode()) > 240 * 1024
+    worker.process(msg)
+    assert row(worker, "rpl-1")["status"] == "PROCESSED"

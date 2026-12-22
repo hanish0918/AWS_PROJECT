@@ -4,7 +4,7 @@ All items are deferred until final deployment under fix 35. Follow the [deployme
 
 ## Local checkout
 
-- [ ] Phase 1b deferred this check because there is no AWS account yet. From the repository root, run `make patterns-live` using your admin identity. Expect 28 PASS rows and exit code 0. The supplied cases exclude analytics.
+- [ ] Phase 1b deferred this check because there is no AWS account yet. From the repository root, run `make patterns-live` using your admin identity. Expect 30 PASS rows and exit code 0. The supplied cases exclude analytics.
 - [ ] In `infra/` after `terraform init`, `terraform plan -var alert_email=YOU@example.com -out demo.tfplan` saves the proposed resource changes for review.
 - [ ] After reviewing the plan, `terraform apply demo.tfplan` in the same directory deploys the saved changes. Check that it succeeds and confirm the SNS email subscription.
 

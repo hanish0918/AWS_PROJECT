@@ -17,7 +17,7 @@ make test lint
 make patterns-live
 ```
 
-Check the account before running the live pattern tests. All 28 must pass. They use ap-south-1. Stop on any mismatch. Make the reviewed commit available to the host through a trusted checkout without copying workstation credentials.
+Check the account before running the live pattern tests. All 30 must pass. They use ap-south-1. Stop on any mismatch. Make the reviewed commit available to the host through a trusted checkout without copying workstation credentials.
 
 ## 2. Workstation infrastructure
 

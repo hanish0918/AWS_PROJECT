@@ -701,3 +701,15 @@ def test_quarantine_cli_leaves_rejection_until_publication(
     groups = {group["runId"]: group for group in json.loads(history.output)}
     assert groups["prior"]["stages"][-1]["resolvedByRun"] == run
     assert "latencyMs" in groups[run]
+
+
+@pytest.mark.parametrize("field", ["data", "detail-type", "source"])
+def test_unpaired_surrogate_is_quarantined(v, raw, field):
+    if field == "data":
+        raw["detail"]["data"]["orderId"] = "SURROGATE"
+    else:
+        raw[field] = "SURROGATE"
+    msg = message(raw)
+    msg["Body"] = msg["Body"].replace("SURROGATE", "\\ud800")
+    v.process(msg)
+    assert quarantine(v)["errorCode"] == "ENVELOPE_INVALID"

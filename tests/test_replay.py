@@ -84,8 +84,10 @@ def test_targeted(clients):
             pattern = json.loads(
                 Path(f"infra/patterns/{name}{suffix}.json").read_text()
             )
-            for branch in pattern.get("$or", [pattern]):
-                targets = branch["detail"]["meta"]["replayTarget"]
+            for branch in (
+                pattern.get("$or") or pattern.get("detail", {}).get("$or") or [pattern]
+            ):
+                targets = branch.get("detail", branch)["meta"]["replayTarget"]
                 assert (meta["replayTarget"] in targets) == (
                     name == "fraud" and bool(suffix)
                 )

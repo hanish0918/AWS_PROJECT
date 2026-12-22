@@ -147,7 +147,7 @@ class BaseConsumer:
         error = None
         try:
             try:
-                event = unwrap_event(msg)
+                event = unwrap_event(msg, c.MAX_REPLAY_BYTES)
             except EnvelopeError as exc:
                 event = exc
                 error = exc.code

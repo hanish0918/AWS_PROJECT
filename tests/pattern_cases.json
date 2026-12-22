@@ -351,5 +351,37 @@
       "amount": 1500
     },
     "expect": false
+  },
+  {
+    "name": "fraud-v1-extra-money",
+    "pattern": "fraud.json",
+    "source": "acme.orders",
+    "detail-type": "order.created",
+    "meta": {
+      "schemaVersion": "1.0"
+    },
+    "data": {
+      "amount": 10,
+      "money": {
+        "amount": 1250
+      }
+    },
+    "expect": false
+  },
+  {
+    "name": "fraud-v2-extra-amount",
+    "pattern": "fraud.json",
+    "source": "acme.orders",
+    "detail-type": "order.created",
+    "meta": {
+      "schemaVersion": "2.0"
+    },
+    "data": {
+      "amount": 1250,
+      "money": {
+        "amount": 10
+      }
+    },
+    "expect": false
   }
 ]

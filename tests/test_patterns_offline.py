@@ -20,7 +20,7 @@ def check_operators(node, path=()):
             if key == "prefix":
                 assert isinstance(value, str) and value
             if key == "exists":
-                assert path == ("detail", "meta", "replayTarget")
+                assert path[-2:] == ("meta", "replayTarget")
                 assert value is False
             check_operators(value, path if key == "$or" else (*path, key))
 
@@ -31,8 +31,9 @@ def test_pattern(file):
     check_operators(pattern)
     consumer, _, replay = file.stem.partition("_")
     expected = [consumer] if replay else [{"exists": False}]
-    for branch in pattern.get("$or", [pattern]):
-        assert branch["detail"]["meta"]["replayTarget"] == expected
+    nested = pattern.get("detail", {}).get("$or")
+    for branch in pattern.get("$or") or nested or [pattern]:
+        assert branch.get("detail", branch)["meta"]["replayTarget"] == expected
 
 
 @pytest.mark.parametrize("mismatch", [False, True])

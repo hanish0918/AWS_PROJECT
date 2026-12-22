@@ -6,15 +6,20 @@
     "order.created"
   ],
   "detail": {
-    "meta": {
-      "replayTarget": [
-        {
-          "exists": false
-        }
-      ]
-    },
     "$or": [
       {
+        "meta": {
+          "replayTarget": [
+            {
+              "exists": false
+            }
+          ],
+          "schemaVersion": [
+            {
+              "prefix": "1."
+            }
+          ]
+        },
         "data": {
           "amount": [
             {
@@ -27,6 +32,18 @@
         }
       },
       {
+        "meta": {
+          "replayTarget": [
+            {
+              "exists": false
+            }
+          ],
+          "schemaVersion": [
+            {
+              "prefix": "2."
+            }
+          ]
+        },
         "data": {
           "money": {
             "amount": [
