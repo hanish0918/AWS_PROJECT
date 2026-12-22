@@ -110,3 +110,7 @@ Mode B limits unique candidates before fetching payloads, checks the selected pu
 ## Phase 07a — evidence
 
 Run live from the host checkout so Compose can pause and restore workers, profiles can be selected and evidence persists. No Docker socket mount. Use an isolated deployment with an empty quarantine. Proof 5 restores message visibility and asks the operator to confirm emails. Proof 8 watches approximate queue counts for 60 seconds with unrelated workers stopped. The observation window cannot rule out indefinitely delayed delivery. Multi-instance IAM results require separate operator evidence. Only proof 7 and structural checks ran offline. Fake tests check the live logic.
+
+## Phase 07b — operator documentation
+
+Mapped the six objectives and twelve connections, documented recovery choices and limits, and separated workstation, dev host and demo host commands. Checked module and flag names, Compose services and mounts, role profiles, Terraform outputs, and six dry-run registrations offline. The proof runner needs a host Python environment and Compose access. Live instructions remain unverified.

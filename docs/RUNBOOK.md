@@ -61,3 +61,30 @@ docker compose run --rm -e AWS_PROFILE=replay tools python -m tools.replay_cli a
 ```
 
 Only the selected normal rule receives archive events for evaluation. Check consumer rows too, since archive completion alone does not prove processing.
+
+## Triage and verification
+
+AWS procedures are pending live verification. Work from the dev host checkout after following the [playbook](DEPLOYMENT_PLAYBOOK.md). Use the demo profile when analytics is enabled.
+
+```sh
+docker compose ps
+docker compose logs --tail 100 validator fraud-worker billing-worker audit-worker
+docker compose --profile demo logs --tail 100 analytics-worker
+```
+
+- **Intake age over 300 seconds.** Check the validator heartbeat, registry access, queue URL and logs. Restore the worker before redriving intake. Work messages have a 60-second visibility timeout. Intake allows five receives and consumers three before dead lettering.
+- **Missing event.** Trace the producer ID. If intake never appears, inspect the ingress target, delivery dead-letter queue and envelope size. An invalid envelope may have a fallback ledger ID. For a published event compare the source, version, amount and replay target with the [rules](../infra/patterns/). Check the audit SNS subscription too.
+- **Consumer failure.** Fix the worker or its dependency. Inspect the original run and DLQ before choosing a single recovery method. A processed row for the intended consumer and run confirms success. Failure index updates can lag.
+- **Delivery DLQ alarm.** Inspect the EventBridge target error and destination policy with the instructor. The worker redrive CLI does not handle this shared queue. Preserve the message until the correct destination and safe recovery path are established.
+- **Quarantine alarm.** Match the SNS alert to a REJECTED row. For a missing order ID, use `{"orderId":"o-fixed"}` as the data patch. An incorrect source or schema version requires producer correction. Do not use a data patch to change metadata.
+
+## Contract changes
+
+From the workstation run `.venv/bin/python -m tools.check_compat` and `.venv/bin/python -m tools.seed_registry --dry-run` before deploying reviewed schema changes. A breaking change needs a new major version. Registered versions are immutable. After rebuilding the tools image use the seed command in the playbook. Review the consumer migration before changing a status. The following examples show separate lifecycle steps for a future migration. Replace the version and date. Retire only after the sunset and verification that producers have moved.
+
+```sh
+docker compose run --rm -e AWS_PROFILE=schema-admin tools python -m tools.seed_registry --set-status DEPRECATED --event-type order.created --version VERSION --sunset-date YYYY-MM-DD
+docker compose run --rm -e AWS_PROFILE=schema-admin tools python -m tools.seed_registry --set-status RETIRED --event-type order.created --version VERSION
+```
+
+Deprecated events still publish with a warning. Retired versions go to quarantine. Status changes move forward only.
