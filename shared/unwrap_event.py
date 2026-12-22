@@ -53,6 +53,16 @@ def _envelope_text(value: object) -> str:
     return "unknown"
 
 
+def checked_float(token: str) -> float:
+    number = float(token)
+    if not math.isfinite(number):
+        raise ValueError("Non-finite JSON number")
+    # Only digits before the exponent determine whether the input was zero.
+    if number == 0 and token.lower().partition("e")[0].strip("-0."):
+        raise ValueError("Non-zero JSON number rounded to zero")
+    return number
+
+
 def unwrap_event(sqs_message: dict) -> UnwrappedEvent:
     body = sqs_message.get("Body")
     fallback = f"sqs-{sqs_message.get('MessageId', 'unknown')}"
@@ -65,13 +75,11 @@ def unwrap_event(sqs_message: dict) -> UnwrappedEvent:
 
     def parse_float(token: str) -> float:
         nonlocal number_error
-        number = float(token)
-        if not math.isfinite(number):
-            number_error = "Non-finite JSON number"
-        # Only digits before the exponent determine whether the input was zero.
-        elif number == 0 and token.lower().partition("e")[0].strip("-0."):
-            number_error = "Non-zero JSON number rounded to zero"
-        return number
+        try:
+            return checked_float(token)
+        except ValueError as exc:
+            number_error = str(exc)
+            return 0.0  # Rejected after extracting IDs.
 
     try:
         raw = json.loads(body, parse_constant=parse_float, parse_float=parse_float)

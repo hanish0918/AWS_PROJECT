@@ -34,3 +34,8 @@ All items are deferred until final deployment under fix 35. Follow the [deployme
 ## Phase 03c — final deployment only
 
 - [ ] For the oversize case in proof 5, run `docker compose run --rm -e AWS_PROFILE=producer tools python -m services.producer bad --scenario oversize`. Match the printed event ID to a `PAYLOAD_TOO_LARGE` rejection and quarantine message. Use the six individual scenarios for proof 5. The `all` option also sends `wrong-source`.
+
+## Phase 05 — final deployment only
+
+- [ ] Follow the [runbook](RUNBOOK.md) to check trace queries with the replay profile and queue ARN lookups, redrive and status with recovery. Check cancellation while a move is running.
+- [ ] Preview a rejected order, verify it remains in quarantine, then execute its repair. Verify a RESUBMIT row and a new publication. Confirm the validator marks the original rejection resolved and it leaves the failure index.
