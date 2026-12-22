@@ -106,3 +106,7 @@
 ## Phase 06 — replay
 
 Mode B limits unique candidates before fetching payloads, checks the selected publication against the exact stored body, and rechecks the source's selection fields. Only-failed looks at that consumer's source run. Publication precedes the request record, so interruption between them requires checking delivery. Mode A uses the normal rule ARN. Existing replay IAM already grants StartReplay on the domain bus. Routing checked structurally offline.
+
+## Phase 07a — evidence
+
+Run live from the host checkout so Compose can pause and restore workers, profiles can be selected and evidence persists. No Docker socket mount. Use an isolated deployment with an empty quarantine. Proof 5 restores message visibility and asks the operator to confirm emails. Proof 8 watches approximate queue counts for 60 seconds with unrelated workers stopped. The observation window cannot rule out indefinitely delayed delivery. Multi-instance IAM results require separate operator evidence. Only proof 7 and structural checks ran offline. Fake tests check the live logic.

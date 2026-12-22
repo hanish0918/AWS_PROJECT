@@ -10,7 +10,7 @@ All items are deferred until final deployment under fix 35. Follow the [deployme
 
 ## Server checkout
 
-- [ ] Once the registry is seeded and workers are running, `docker compose run --rm tools python tests/verify_loose_coupling.py --live` checks all eight decoupling proofs. Follow the prompts for proofs 1 and 6 and keep the evidence in `docs/evidence/`.
+- [ ] Once the registry is seeded and workers are running, `.venv/bin/python tests/verify_loose_coupling.py --live` starts the eight proofs from the dev host with the environment loaded. Follow the prompts for proofs 1 and 6 and keep the evidence in `docs/evidence/`.
 
 ## Local cleanup
 
