@@ -1,2 +1,0 @@
-Follow AGENTS.md. Phase 0 (PLANS §1, §7 layout, §14). Create folders, requirements.txt, constraints.txt (pinned, releases at least two weeks old), .env.example, .gitignore (state files, .env, .venv), pytest config, Makefile with targets setup, test, lint, patterns-live. One smoke test. No business logic. Verify the supplied schemas, patterns and pattern cases exist.
-Done means: `make test lint` passes (phase 8: report only), learning note written, committed.
