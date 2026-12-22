@@ -97,25 +97,24 @@ class BaseConsumer:
 
     def fail(self, event, count, error, receipt):
         now = datetime.now(UTC)
+        key = self.key(event)
         try:
-            for initialize in (count == 1, count != 1):
-                try:
-                    self.history.update_item(
-                        **ledger.mark_failed(
-                            self.key(event),
-                            ledger.iso_timestamp(now),
-                            count,
-                            error,
-                            initialize=initialize,
-                            **self.fields(event, now),
-                        )
+            try:
+                row = self.history.update_item(
+                    **ledger.mark_failed(
+                        key,
+                        ledger.iso_timestamp(now),
+                        count,
+                        error,
+                        **self.fields(event, now),
                     )
-                    break
-                except (
-                    self.history.meta.client.exceptions.ConditionalCheckFailedException
-                ):
-                    # Try the other log shape. Both forms protect PROCESSED.
-                    continue
+                )["Attributes"]
+                if len(row["attemptLog"]) > ledger.MAX_ATTEMPT_LOG:
+                    self.history.update_item(
+                        **ledger.trim_attempts(key, len(row["attemptLog"]))
+                    )
+            except self.history.meta.client.exceptions.ConditionalCheckFailedException:
+                pass  # already PROCESSED, or another delivery trimmed first
         finally:
             self.sqs.change_message_visibility(
                 **receipt, VisibilityTimeout=min(10 * count, 60)
@@ -176,9 +175,10 @@ class BaseConsumer:
             if error:
                 self.fail(event, count, error, receipt)
                 return
-            self.sqs.delete_message(**receipt)
-            if not duplicate and event.run_id != c.ORIGINAL:
+            # Also on duplicates: an earlier delivery may have stopped before this.
+            if event.run_id != c.ORIGINAL:
                 self.resolve(event)
+            self.sqs.delete_message(**receipt)
         except AWS_ERRORS as exc:
             log(
                 self.name,

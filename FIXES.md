@@ -57,3 +57,5 @@ An event near 1 MB can exceed the queue limit after EventBridge adds its envelop
 41. Reject unpaired surrogates and unserialisably deep JSON as ENVELOPE_INVALID.
 42. The 240 KiB contract cap applies at intake. Consumers accept bodies up to 256 KiB (MAX_REPLAY_BYTES), because replay adds fields.
 43. fraud and fraud_replay match amount only for schemaVersion 1.x and money.amount only for 2.x (approved change to protected files; 30 pattern cases). The fraud handler uses the same split. Still needs make patterns-live.
+44. A confirmed duplicate also resolves the source failure, before the delete.
+45. attemptLog is appended then trimmed to the newest 5 using UpdateItem ReturnValues (replaces the fixed slot in fix 6).

@@ -86,7 +86,10 @@ def _update(key, fields):
     }
 
 
-def mark_failed(key, ts, receive_count, error, *, initialize=None, **fields):
+MAX_ATTEMPT_LOG = 5
+
+
+def mark_failed(key, ts, receive_count, error, **fields):
     args = _update(
         key,
         dict(
@@ -99,29 +102,38 @@ def mark_failed(key, ts, receive_count, error, *, initialize=None, **fields):
             lastError=error,
         ),
     )
-    # A first failure may occur after earlier deliveries failed before writing.
-    # On a condition miss the caller can try the other form without a GetItem.
-    if initialize is None:
-        initialize = receive_count == 1
-    entry = {"ts": ts, "error": error}
-    slot = (receive_count - 1) % 5
-    path = "#attemptLog" if initialize else f"#attemptLog[{slot}]"
-    args["UpdateExpression"] += f", {path} = :entry ADD #attempts :one"
+    args["UpdateExpression"] += (
+        ", #attemptLog = list_append(if_not_exists(#attemptLog, :empty), :entry)"
+        " ADD #attempts :one"
+    )
     args["ExpressionAttributeNames"].update(
         {"#attemptLog": "attemptLog", "#attempts": "attempts"}
     )
     args["ExpressionAttributeValues"].update(
         {
-            ":entry": [entry] if initialize else entry,
+            ":entry": [{"ts": ts, "error": error}],
+            ":empty": [],
             ":one": 1,
             ":processed": c.PROCESSED,
         }
     )
-    check = "attribute_not_exists" if initialize else "attribute_exists"
     args["ConditionExpression"] = (
-        f"(attribute_not_exists(#status) OR #status <> :processed) AND {check}(#attemptLog)"
+        "attribute_not_exists(#status) OR #status <> :processed"
     )
+    args["ReturnValues"] = "ALL_NEW"
     return args
+
+
+def trim_attempts(key, length):
+    """Drop the oldest entries, only if the list has not changed since."""
+    oldest = ", ".join(f"#attemptLog[{i}]" for i in range(length - MAX_ATTEMPT_LOG))
+    return {
+        "Key": key,
+        "UpdateExpression": f"REMOVE {oldest}",
+        "ConditionExpression": "size(#attemptLog) = :length",
+        "ExpressionAttributeNames": {"#attemptLog": "attemptLog"},
+        "ExpressionAttributeValues": {":length": length},
+    }
 
 
 def _remove_failure(args):
