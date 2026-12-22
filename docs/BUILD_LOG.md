@@ -102,3 +102,7 @@
 - Fix 32 was already in the recovery policy. Redrive reads QueueArn from both queues. The runbook covers manual recovery and when to use each tool.
 - Fixes 10 and 19 keep truncated messages in quarantine and leave resolution entirely to the validator. The resubmit command previews up to ten matches by default. Execution sends to intake, records RESUBMIT with the local username, then deletes from quarantine. The operations are separate, so a partial failure can cause another delivery. Reused the envelope number checks to prevent silent changes during JSON parsing.
 - Offline tests exercise the repair through publication and trace. All 274 tests and lint passed with `make test lint`. Live checks remain in PENDING_AWS.md.
+
+## Phase 06 — replay
+
+Mode B limits unique candidates before fetching payloads, checks the selected publication against the exact stored body, and rechecks the source's selection fields. Only-failed looks at that consumer's source run. Publication precedes the request record, so interruption between them requires checking delivery. Mode A uses the normal rule ARN. Existing replay IAM already grants StartReplay on the domain bus. Routing checked structurally offline.

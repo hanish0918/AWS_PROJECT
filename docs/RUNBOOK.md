@@ -6,8 +6,8 @@ These commands are for the operator after deployment. Use the tools container wi
 | --- | --- | --- |
 | A temporary outage sent a message to a dead-letter queue (DLQ) | Redrive unchanged to the same worker, keeping its run ID | DLQ message |
 | The validator rejected an event | Preview a repair and resubmit to intake with a fresh run ID | Complete quarantine message |
-| One consumer needs a whole time window | Phase 6 replay A from the archive, without per-event replay rows | Up to 7 days of archive, no ledger |
-| One consumer needs selected events, correlations or failures | Phase 6 replay B with a record per event | Published events with matching ledger payloads, within LEDGER_TTL_DAYS |
+| One consumer needs a whole time window | Replay A from the archive, without per-event replay rows | Up to 7 days of archive, no ledger |
+| One consumer needs selected events, correlations or failures | Replay B with a record per event | Published events with matching ledger payloads, within LEDGER_TTL_DAYS |
 
 ## Inspect first
 
@@ -40,3 +40,24 @@ docker compose run --rm -e AWS_PROFILE=recovery -v "$PWD/repair.json:/repair.jso
 Add `--execute` only after checking the selection. A preview briefly hides received messages and restores visibility. SQS can return a different selection on a later poll. Use `--error-code CODE` to narrow the selection. The default maximum is ten matches. A patch affects only detail.data. Truncated bodies require a complete replacement from the producer.
 
 Check the trace for PUBLISHED and resolvedByRun. The send, ledger write and quarantine deletion are separate operations. If interrupted, check the trace before retrying because intake may already have received a copy.
+
+## Replay for one consumer
+
+Mode B uses the latest unexpired publication. Replace EVENT or GROUP with a real ID and adapt the dates. Preview first.
+
+```sh
+docker compose run --rm -e AWS_PROFILE=replay tools python -m tools.replay_cli b --consumer fraud --event-id EVENT --dry-run
+docker compose run --rm -e AWS_PROFILE=replay tools python -m tools.replay_cli b --consumer billing --correlation-id GROUP --only-failed --dry-run
+docker compose run --rm -e AWS_PROFILE=replay tools python -m tools.replay_cli b --consumer audit --event-type order.created --from 2026-12-01 --to 2026-12-02 --dry-run
+```
+
+Remove `--dry-run` to confirm interactively. `--yes` accepts the printed plan automatically. More than 100 distinct candidate IDs requires an explicit `--max-events N`. Type windows include both endpoints and use ingestion time. `--source-run RUN` selects a specific published run. Missing, expired or mismatched payloads are skipped with a warning. `--only-failed` requires an open failure for that consumer and source run. Check the trace afterwards. A request can miss the consumer's content filter. Only successful processing can clear a failure. If a ledger write fails after publication, check delivery before retrying.
+
+Mode A starts immediately. Choose a window inside the last seven days and a unique name of 1–64 letters, digits, dots, underscores or hyphens. Avoid orig and the prefixes rpl- and rsb- in any case.
+
+```sh
+docker compose run --rm -e AWS_PROFILE=replay tools python -m tools.replay_cli a --consumer fraud --from START_ISO --to END_ISO --name fraud-window
+docker compose run --rm -e AWS_PROFILE=replay tools python -m tools.replay_cli a-status fraud-window
+```
+
+Only the selected normal rule receives archive events for evaluation. Check consumer rows too, since archive completion alone does not prove processing.
