@@ -16,7 +16,7 @@ make test lint
 .venv/bin/python tests/verify_loose_coupling.py
 ```
 
-The last command appends a dated report under `docs/evidence/`. Only proof 7 and structural checks run by default.
+The last command appends a dated report under `docs/evidence/`. 
 
 ## Six objectives
 
